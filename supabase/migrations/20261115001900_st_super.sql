@@ -2,6 +2,7 @@
 --   • Bật / tắt chức năng cho từng siêu thị: setting FEATURES = {"off": [mã chức năng…]} — CHỈ quản trị hệ thống ghi được (Admin siêu thị không tự bật)
 --   • Đặt Admin cho siêu thị (super_set_admin): mỗi siêu thị đúng 1 Admin, Admin tạo QL / NV và quản lý dữ liệu riêng
 alter table public.memberships add column if not exists is_super boolean not null default false;
+select set_config('app.claim_admin', '1', true);   -- lệnh cài (không phải tài khoản Admin) được qua bộ chặn sửa quyền
 update public.memberships set is_super = true, role = 'owner', active = true where email = '__SUPER_EMAIL__';
 
 create or replace function public.is_super() returns boolean
