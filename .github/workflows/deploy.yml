@@ -90,7 +90,7 @@ jobs:
       - name: Triển khai máy chủ (Edge Functions)
         if: needs.plan.outputs.parts != 'app'
         run: |
-          supabase secrets set --project-ref "$PROJECT_REF" APP_URL="$APP_URL"
+          supabase secrets set --project-ref "$PROJECT_REF" --yes APP_URL="$APP_URL"
           supabase functions deploy --project-ref "$PROJECT_REF" --no-verify-jwt --yes
       - name: Kiểm tra (chỉ in số lượng)
         if: needs.plan.outputs.parts != 'app'
