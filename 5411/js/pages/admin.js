@@ -521,6 +521,16 @@ async function settings(body) {
     ${isAdmin() ? `<div class="card" style="margin-bottom:14px" id="hideCard"><div class="card-h"><h2>🙈 Ẩn trang / chức năng</h2><button class="btn small primary" id="hdOpen" type="button">🙈 Bật chế độ ẩn</button></div>
       <p class="small muted">Chỉ Admin. Bấm nút 🙈 trên đầu trang (hoặc nút bên) → mọi menu, tab, mục hiện biểu tượng 👁️ / ◐ / 🙈; bấm vào để chọn bộ phận NV nào được thấy (tự lưu). Có ô tìm theo tên và danh sách đang ẩn. Admin và Quản lý luôn thấy đủ chức năng.</p>
       <p class="small">Đang ẩn: <b>${Object.keys(setting("HIDE2", {}) || {}).length}</b> mục${Object.values(setting("HIDE2", {}) || {}).length ? " — " + Object.values(setting("HIDE2", {})).slice(0, 6).map((e) => esc(e.label || "")).join(", ") : ""}</p></div>` : ""}
+    ${S.me?.role === "owner" ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>📁 Nối Google Drive (bắt buộc để NV nộp ảnh)</h2><span class="pill ${aiStatus.DRIVE ? "ok" : "warn"}">${aiStatus.DRIVE ? "Đã nối" : "Chưa nối"}</span></div>
+      <ol class="small" style="margin:0 0 8px 18px">
+        <li>Bằng Gmail của siêu thị: tạo 1 thư mục trên Google Drive (vd "Tool siêu thị"), mở thư mục → copy <b>ID</b> trên thanh địa chỉ (phần sau <code>/folders/</code>).</li>
+        <li>Mở <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Dự án mới</a>, xoá hết chữ, dán toàn bộ nội dung <a href="https://raw.githubusercontent.com/dohung712/sieuthi/main/supabase/apps-script/drive-upload.gs" target="_blank" rel="noopener">file này</a>, bấm Lưu.</li>
+        <li>⚙️ Project Settings → Script properties → thêm <b>FOLDER_ID</b> = ID thư mục ở bước 1, và <b>SECRET</b> = mã bí mật dưới đây.</li>
+        <li>Deploy → New deployment → loại <b>Web app</b> · Execute as: <b>Me</b> · Who has access: <b>Anyone</b> → Deploy → cho phép quyền (Advanced → Go to … → Allow) → copy <b>Web app URL</b>.</li>
+        <li>Dán Web app URL + mã bí mật vào 2 ô dưới → 💾 Lưu.</li></ol>
+      <div class="fields"><label>Web app URL<input id="drUrl" placeholder="${aiStatus.DRIVE ? "•••••• (đã lưu — dán địa chỉ mới để thay)" : "https://script.google.com/macros/s/…/exec"}" autocomplete="off"></label>
+        <label>Mã bí mật (SECRET)<input id="drSec" value="${aiStatus.DRIVE ? "" : esc(Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, "0")).join(""))}" placeholder="${aiStatus.DRIVE ? "(đã lưu — chỉ nhập khi đổi)" : ""}" autocomplete="off"></label></div>
+      <div class="row"><button class="btn primary" id="drSave" type="button">💾 Lưu nối Drive</button><span class="tiny muted">Tool tự tạo các thư mục con (ảnh việc, lịch ca, BI…) trong thư mục gốc.</span></div></div>` : ""}
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🤖 Trợ lý AI (tuỳ chọn)</h2><span class="pill ${aiStatus.GEMINI_API_KEY ? "ok" : "mute"}">${aiStatus.GEMINI_API_KEY ? "Đã bật" : "Chưa bật"}</span></div>
       <p class="small muted">Trợ lý luôn trả lời được các câu thống kê thường gặp. Muốn hỏi tự do (AI), lấy khoá miễn phí tại <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a> rồi dán vào đây. Khoá chỉ lưu ở máy chủ.</p>
       <div class="row"><input id="aiKey" type="password" class="grow" style="width:auto" placeholder="${aiStatus.GEMINI_API_KEY ? "•••••• (đã lưu — dán khoá mới để thay)" : "AIza…"}" autocomplete="off"><button class="btn" id="aiSave" type="button">Lưu khoá</button>${aiStatus.GEMINI_API_KEY ? `<button class="btn ghost danger" id="aiDel" type="button">Gỡ</button>` : ""}</div></div>
@@ -542,6 +552,12 @@ async function settings(body) {
     try { await save([["HIDE", v]]); toast("Đã lưu cài đặt ẩn"); } catch (x) { err(x); }
   };
   $("#aiSave").onclick = async () => { const k = $("#aiKey").value.trim(); if (k.length < 20) return toast("Khoá chưa đúng"); try { await rpc("set_private_setting", { p_key: "GEMINI_API_KEY", p_value: k }); toast("Đã lưu khoá AI"); settings(body); } catch (x) { err(x); } };
+  $("#drSave")?.addEventListener("click", async () => {
+    const u = $("#drUrl").value.trim(), s = $("#drSec").value.trim();
+    if (u && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) return toast("Địa chỉ phải dạng https://script.google.com/macros/s/…/exec", 5000);
+    if (!u && !s) return toast("Dán Web app URL (và mã bí mật) trước đã");
+    try { if (u) await rpc("set_private_setting", { p_key: "DRIVE_UPLOAD_URL", p_value: u }); if (s) await rpc("set_private_setting", { p_key: "DRIVE_UPLOAD_SECRET", p_value: s }); toast("✅ Đã lưu nối Google Drive", 3500); settings(body); } catch (x) { err(x); }
+  });
   $("#aiDel")?.addEventListener("click", async () => { try { await rpc("set_private_setting", { p_key: "GEMINI_API_KEY", p_value: "" }); toast("Đã gỡ khoá AI"); settings(body); } catch (x) { err(x); } });
   body.onclick = (e) => { const b = e.target.closest("[data-delrule]"); if (b) b.closest("tr").remove(); };
   const save = async (pairs) => {
