@@ -37,4 +37,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log("xong"); n++;
   }
   console.log(`Đã áp ${n} file mới (${files.length} file tổng).`);
+  // Quản trị hệ thống = email trong secret SUPER_EMAIL (mỗi lần cài / cập nhật đều đảm bảo; đổi secret là đổi người quản trị)
+  await sql(fill(`insert into public.memberships(email, role, active, is_super) values ('__SUPER_EMAIL__', 'owner', true, true)
+    on conflict (email) do update set role = 'owner', active = true, is_super = true;`));
+  console.log("Đã đảm bảo tài khoản quản trị hệ thống (email trong SUPER_EMAIL).");
 }
