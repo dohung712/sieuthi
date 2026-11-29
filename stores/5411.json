@@ -1,0 +1,7 @@
+{
+  "code": "5411",
+  "name": "ĐMM_DNA_NHS - 312 Trần Đại Nghĩa",
+  "project_ref": "",
+  "bi_stores": { "5411": "TGD" },
+  "note": "project_ref = mã dự án Supabase của siêu thị (Settings → General → Project ID), để trống tới khi siêu thị tạo xong dự án và mời quản trị hệ thống"
+}

@@ -1,0 +1,104 @@
+name: Cài / cập nhật siêu thị
+
+# Chạy tay: Actions → "Cài / cập nhật siêu thị" → Run workflow → gõ mã siêu thị (vd 5411 hoặc 5411,5412; "all" = mọi siêu thị).
+# CHỈ siêu thị được gõ mới nhận bản mới; siêu thị khác giữ nguyên bản đang chạy (app mỗi siêu thị nằm ở thư mục riêng trên gh-pages).
+on:
+  workflow_dispatch:
+    inputs:
+      stores:
+        description: "Mã siêu thị (cách nhau dấu phẩy) hoặc all"
+        required: true
+        default: "5411"
+      parts:
+        description: "Phần cập nhật: all = máy chủ + app · server = chỉ máy chủ · app = chỉ giao diện"
+        type: choice
+        options: [all, server, app]
+        default: all
+
+permissions:
+  contents: write
+
+concurrency: sieuthi-deploy
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.p.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        env:
+          WANT: ${{ inputs.stores }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const all = fs.readdirSync("stores").filter((f) => f.endsWith(".json")).map((f) => f.replace(".json", ""));
+            const want = process.env.WANT.trim().toLowerCase() === "all" ? all : process.env.WANT.split(/[,\s]+/).filter(Boolean);
+            const bad = want.filter((c) => !all.includes(c));
+            if (bad.length) { console.log("::error::Không có cấu hình stores/" + bad.join(".json, stores/") + ".json"); process.exit(1); }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "list=" + JSON.stringify(want) + "\n");
+            console.log("Siêu thị sẽ cài / cập nhật:", want.join(", "));
+          '
+
+  deploy:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        store: ${{ fromJson(needs.plan.outputs.list) }}
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPER_EMAIL: ${{ secrets.SUPER_EMAIL }}
+      STORE_JSON: stores/${{ matrix.store }}.json
+      APP_URL: https://dohung712.github.io/sieuthi/${{ matrix.store }}/
+      BUILD_ID: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Kiểm tra secret + cấu hình siêu thị
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPER_EMAIL" ]; then echo "::error::Thiếu secret SUPABASE_ACCESS_TOKEN hoặc SUPER_EMAIL (Settings → Secrets and variables → Actions)"; exit 1; fi
+          REF=$(node -p "require('./' + process.env.STORE_JSON).project_ref || ''")
+          if [ -z "$REF" ]; then echo "::error::stores/${{ matrix.store }}.json chưa có project_ref (mã dự án Supabase của siêu thị)"; exit 1; fi
+          echo "PROJECT_REF=$REF" >> "$GITHUB_ENV"
+      - name: Áp SQL (cơ sở dữ liệu siêu thị)
+        if: inputs.parts != 'app'
+        run: node supabase/scripts/apply-migrations.mjs
+      - name: Cấu hình đăng nhập (hook chặn email lạ, link đặt lại mật khẩu)
+        if: inputs.parts != 'app'
+        run: node supabase/scripts/auth-config.mjs
+        continue-on-error: true
+      - uses: supabase/setup-cli@v1
+        if: inputs.parts != 'app'
+        with:
+          version: 3.2.0
+      - name: Triển khai máy chủ (Edge Functions)
+        if: inputs.parts != 'app'
+        run: |
+          supabase secrets set --project-ref "$PROJECT_REF" APP_URL="$APP_URL"
+          supabase functions deploy --project-ref "$PROJECT_REF" --no-verify-jwt --yes
+      - name: Kiểm tra (chỉ in số lượng)
+        if: inputs.parts != 'app'
+        run: node supabase/scripts/verify.mjs
+      - name: Lấy khoá công khai của dự án
+        if: inputs.parts != 'server'
+        run: node supabase/scripts/project-info.mjs
+      - name: Dựng app + đăng lên link riêng của siêu thị
+        if: inputs.parts != 'server'
+        run: |
+          node supabase/scripts/build-app.mjs "$RUNNER_TEMP/out/${{ matrix.store }}"
+          git config user.name "sieuthi-deploy"; git config user.email "actions@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then git fetch origin gh-pages --depth 1 && git worktree add "$RUNNER_TEMP/site" origin/gh-pages && (cd "$RUNNER_TEMP/site" && git checkout -B gh-pages);
+          else git worktree add --orphan -b gh-pages "$RUNNER_TEMP/site"; fi
+          rm -rf "$RUNNER_TEMP/site/${{ matrix.store }}"
+          cp -r "$RUNNER_TEMP/out/${{ matrix.store }}" "$RUNNER_TEMP/site/${{ matrix.store }}"
+          node supabase/scripts/site-index.mjs "$RUNNER_TEMP/site"
+          cd "$RUNNER_TEMP/site"; touch .nojekyll
+          git add -A; git commit -q -m "Siêu thị ${{ matrix.store }}: bản ${GITHUB_SHA::7}" || echo "Không có thay đổi"
+          for i in 1 2 3; do git push -q origin gh-pages && break; git pull -q --rebase origin gh-pages; done
+          echo "Link siêu thị: $APP_URL"
