@@ -4,7 +4,7 @@ create or replace function public._memberships_guard() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   -- Bộ cài (chạy SQL trực tiếp bằng tài khoản postgres qua khoá quản trị của kho) được cấp quyền quản trị hệ thống cho email trong SUPER_EMAIL
-  if session_user = 'postgres' and coalesce(auth.role(), '') = '' then return coalesce(new, old); end if;
+  if session_user in ('postgres', 'supabase_admin') and coalesce(auth.role(), '') = '' then return coalesce(new, old); end if;
   if coalesce(auth.role(), '') = 'service_role' or coalesce(current_setting('app.claim_admin', true), '') = '1' or public.is_super() then
     if tg_op <> 'DELETE' and new.is_super and (tg_op = 'INSERT' or not old.is_super) and coalesce(auth.role(), '') <> 'service_role' then raise exception 'Không cấp quyền quản trị hệ thống từ tool.'; end if;
     return coalesce(new, old);
