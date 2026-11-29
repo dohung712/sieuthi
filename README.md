@@ -16,7 +16,7 @@ Code dùng chung ở kho này; cập nhật **chỉ cho siêu thị được ch�
 
 ## Secret cần có (Settings → Secrets and variables → Actions)
 - `SUPABASE_ACCESS_TOKEN` — khoá truy cập Supabase của quản trị hệ thống (đã được mời vào dự án của các siêu thị)
-- `SUPER_EMAIL` — email quản trị hệ thống (đăng nhập tool)
+- `SUPER_EMAIL` — email quản trị hệ thống (đăng nhập tool); nhiều người thì cách nhau dấu phẩy, vd `a@gmail.com, b@gmail.com`
 
 ## Cập nhật
 Actions → **Cài / cập nhật siêu thị** → gõ mã (vd `5411` hoặc `5411,5412`, `all` = tất cả) → chọn phần (all / server / app).

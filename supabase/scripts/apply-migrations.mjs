@@ -13,10 +13,15 @@ export async function sql(query) {
   return out;
 }
 const q = (s) => String(s ?? "").replace(/'/g, "''");
+// SUPER_EMAIL: 1 hoặc nhiều email quản trị hệ thống, cách nhau dấu phẩy / chấm phẩy / xuống dòng
+export function superEmails() {
+  const list = String(process.env.SUPER_EMAIL || "").split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (!list.length || list.some((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))) throw new Error("Secret SUPER_EMAIL chưa đúng (1 hoặc nhiều email, cách nhau dấu phẩy)");
+  return [...new Set(list)];
+}
 export function fill(body) {
   const st = JSON.parse(readFileSync(process.env.STORE_JSON, "utf8"));
-  const email = String(process.env.SUPER_EMAIL || "").trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw new Error("Thiếu secret SUPER_EMAIL (email quản trị hệ thống)");
+  const email = superEmails()[0];
   return body.replaceAll("__PROJECT_REF__", REF).replaceAll("__SUPABASE_URL__", `https://${REF}.supabase.co`)
     .replaceAll("__SUPER_EMAIL__", q(email)).replaceAll("__STORE_CODE__", q(st.code)).replaceAll("__STORE_NAME__", q(st.name))
     .replaceAll("__BI_STORES__", q(JSON.stringify(st.bi_stores || {})));
@@ -38,7 +43,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   console.log(`Đã áp ${n} file mới (${files.length} file tổng).`);
   // Quản trị hệ thống = email trong secret SUPER_EMAIL (mỗi lần cài / cập nhật đều đảm bảo; đổi secret là đổi người quản trị)
-  await sql(fill(`insert into public.memberships(email, role, active, is_super) values ('__SUPER_EMAIL__', 'owner', true, true)
-    on conflict (email) do update set role = 'owner', active = true, is_super = true;`));
-  console.log("Đã đảm bảo tài khoản quản trị hệ thống (email trong SUPER_EMAIL).");
+  const supers = superEmails();
+  for (const e of supers) await sql(`insert into public.memberships(email, role, active, is_super) values ('${q(e)}', 'owner', true, true)
+    on conflict (email) do update set role = 'owner', active = true, is_super = true;`);
+  console.log(`Đã đảm bảo ${supers.length} tài khoản quản trị hệ thống (email trong SUPER_EMAIL).`);
 }
