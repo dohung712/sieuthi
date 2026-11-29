@@ -6,21 +6,7 @@ do $$ begin
   end if;
 end $$;
 
--- Gắn theo mã NV (chỉ gắn mã đang có trong danh sách NV)
-update public.clean_zones z set staff_ids = array(select s.id from public.staff s where s.id = any(m.ids) order by array_position(m.ids, s.id)),
-  staff_text = coalesce(m.txt, z.staff_text), updated_by = 'map', updated_at = now()
-from (values
-  ('ĐỒNG HỒ', array['259623', '1'], null),
-  ('TỦ PHONE', array['269167'], null),
-  ('BÀN TRẢI NGHIỆM | BÀN TƯ VẤN QUẦY THU NGÂN | QUẦY NV + Ụ', array['29649'], null),
-  ('VÁCH PHỤ KIỆN', array['204201'], null),
-  ('Kính mặt tiền (Trong Ngoài)', array['204201'], null),
-  ('Macbook + Phụ Kiện + Standy + Tủ Điện', array['189769', '170266'], 'Hiếu + Linh'),
-  ('Apple Watch + Imac + Phụ Kiện', array['183180', '45500'], 'Trinh + Trang'),
-  ('Trục Giữa: Bàn Các Loại + Tủ Điện Thoại', array['98486'], 'Quỳnh Anh + New')
-) as m(name, ids, txt)
-where z.name = m.name and z.kind = 'zone' and z.staff_ids = '{}'
-  and exists (select 1 from public.staff s where s.id = any(m.ids));
+-- (Bản nhiều siêu thị: bỏ phần gắn NV phụ trách khu vực của siêu thị gốc — Admin siêu thị tự gán trong tool)
 
 -- QL đổi người trực vệ sinh của 1 ngày (giữ ảnh đã nộp nếu có)
 create or replace function public.clean_reassign(p_date date, p_staff text)
