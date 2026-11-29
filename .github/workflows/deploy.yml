@@ -3,6 +3,10 @@ name: Cài / cập nhật siêu thị
 # Chạy tay: Actions → "Cài / cập nhật siêu thị" → Run workflow → gõ mã siêu thị (vd 5411 hoặc 5411,5412; "all" = mọi siêu thị).
 # CHỈ siêu thị được gõ mới nhận bản mới; siêu thị khác giữ nguyên bản đang chạy (app mỗi siêu thị nằm ở thư mục riêng trên gh-pages).
 on:
+  # Cách 2: sửa file deploy/queue.txt (dòng 1: mã siêu thị cách nhau dấu phẩy hoặc all · dòng 2: all / server / app) rồi đẩy lên → tự chạy
+  push:
+    branches: [main]
+    paths: ["deploy/queue.txt"]
   workflow_dispatch:
     inputs:
       stores:
@@ -25,12 +29,18 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       list: ${{ steps.p.outputs.list }}
+      parts: ${{ steps.p.outputs.parts }}
     steps:
       - uses: actions/checkout@v4
       - id: p
         env:
-          WANT: ${{ inputs.stores }}
+          WANT_IN: ${{ inputs.stores }}
+          PARTS_IN: ${{ inputs.parts }}
         run: |
+          if [ -n "$WANT_IN" ]; then WANT="$WANT_IN"; PARTS="${PARTS_IN:-all}"; else WANT=$(sed -n 1p deploy/queue.txt | tr -d "\r"); PARTS=$(sed -n 2p deploy/queue.txt | tr -d "\r"); fi
+          case "$PARTS" in all|server|app) ;; *) PARTS=all;; esac
+          echo "parts=$PARTS" >> "$GITHUB_OUTPUT"
+          export WANT
           node -e '
             const fs = require("fs");
             const all = fs.readdirSync("stores").filter((f) => f.endsWith(".json")).map((f) => f.replace(".json", ""));
@@ -67,29 +77,29 @@ jobs:
           if [ -z "$REF" ]; then echo "::error::stores/${{ matrix.store }}.json chưa có project_ref (mã dự án Supabase của siêu thị)"; exit 1; fi
           echo "PROJECT_REF=$REF" >> "$GITHUB_ENV"
       - name: Áp SQL (cơ sở dữ liệu siêu thị)
-        if: inputs.parts != 'app'
+        if: needs.plan.outputs.parts != 'app'
         run: node supabase/scripts/apply-migrations.mjs
       - name: Cấu hình đăng nhập (hook chặn email lạ, link đặt lại mật khẩu)
-        if: inputs.parts != 'app'
+        if: needs.plan.outputs.parts != 'app'
         run: node supabase/scripts/auth-config.mjs
         continue-on-error: true
       - uses: supabase/setup-cli@v1
-        if: inputs.parts != 'app'
+        if: needs.plan.outputs.parts != 'app'
         with:
           version: 3.2.0
       - name: Triển khai máy chủ (Edge Functions)
-        if: inputs.parts != 'app'
+        if: needs.plan.outputs.parts != 'app'
         run: |
           supabase secrets set --project-ref "$PROJECT_REF" APP_URL="$APP_URL"
           supabase functions deploy --project-ref "$PROJECT_REF" --no-verify-jwt --yes
       - name: Kiểm tra (chỉ in số lượng)
-        if: inputs.parts != 'app'
+        if: needs.plan.outputs.parts != 'app'
         run: node supabase/scripts/verify.mjs
       - name: Lấy khoá công khai của dự án
-        if: inputs.parts != 'server'
+        if: needs.plan.outputs.parts != 'server'
         run: node supabase/scripts/project-info.mjs
       - name: Dựng app + đăng lên link riêng của siêu thị
-        if: inputs.parts != 'server'
+        if: needs.plan.outputs.parts != 'server'
         run: |
           node supabase/scripts/build-app.mjs "$RUNNER_TEMP/out/${{ matrix.store }}"
           git config user.name "sieuthi-deploy"; git config user.email "actions@users.noreply.github.com"
