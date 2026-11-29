@@ -6,7 +6,7 @@ const REF = process.env.PROJECT_REF, TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
 export async function sql(query) {
   if (!REF || !TOKEN) throw new Error("Thiếu PROJECT_REF hoặc SUPABASE_ACCESS_TOKEN");
   const r = await fetch(`https://api.supabase.com/v1/projects/${REF}/database/query`, {
-    method: "POST", headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify({ query }),
+    method: "POST", headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify({ query, read_only: false }),   // dự án mới: API mặc định chỉ đọc
   });
   const text = await r.text(); let out; try { out = JSON.parse(text); } catch { out = text; }
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${typeof out === "object" ? (out.message || JSON.stringify(out)) : out}`.slice(0, 2000));
