@@ -12,7 +12,7 @@
 //      Lần đầu chạy bản 2, Google hỏi cấp quyền mới (Drive + Google Sheets): chọn tài khoản → Advanced → Go to … → Allow.
 //   Web app: Execute as: Me · Who has access: Anyone.
 const SECRET = 'ĐẶT_MÃ_BÍ_MẬT';
-const FOLDER_ID = '176C0AxvgopmScYWcD1s_byyCzEgu2ArV';
+const FOLDER_ID = 'ĐẶT_ID_THƯ_MỤC_GỐC';   // hoặc đặt ở Script properties → FOLDER_ID
 const VERSION = 6;
 
 function doPost(e) {
