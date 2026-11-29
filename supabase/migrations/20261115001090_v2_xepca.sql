@@ -32,7 +32,7 @@ insert into public.settings(key, value) values ('XEPCA_CFG', jsonb_build_object(
   'stores', jsonb_build_array(jsonb_build_object('code', '__STORE_CODE__', 'name', '__STORE_NAME__', 'dept', '',
       'need', jsonb_build_object('1', '[2,2,2,2,2,2]'::jsonb, '2', '[2,2,2,2,2,2]'::jsonb, '3', '[2,2,2,2,2,2]'::jsonb, '4', '[2,2,2,2,2,2]'::jsonb,
                                  '5', '[2,2,2,2,2,2]'::jsonb, '6', '[2,3,2,3,3,2]'::jsonb, '7', '[2,3,2,3,3,2]'::jsonb)))
-) on conflict (key) do nothing;
+)) on conflict (key) do nothing;
 
 -- QL được sửa cấu hình xếp ca (bảng settings chỉ chủ quản ghi được nên đi qua hàm này)
 create or replace function public.xepca_cfg_save(p_cfg jsonb) returns jsonb
