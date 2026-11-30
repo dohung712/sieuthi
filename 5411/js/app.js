@@ -157,6 +157,12 @@ $("#fPass").addEventListener("submit", async (e) => {
   if (error) return loginMsg(/Invalid login/i.test(error.message) ? (isCode ? "Sai mã nhân viên hoặc mật khẩu. Quên mật khẩu: nhờ chủ quản đặt lại (Quản lý → Tài khoản NV)." : "Sai email hoặc mật khẩu. Nếu quên mật khẩu, dùng mục bên dưới.") : errMsg(error));
   enterApp();
 });
+// ST4: đăng nhập bằng Google (Gmail phải được Admin siêu thị cấp quyền trước — máy chủ chặn Gmail lạ)
+$("#btnGoogle").onclick = async () => {
+  loginMsg("");
+  const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } } });
+  if (error) loginMsg(errMsg(error));
+};
 $("#btnOtp").onclick = async () => {
   const email = $("#lEmail").value.trim().toLowerCase();
   if (!email) return loginMsg("Nhập email ở ô phía trên trước.");
@@ -261,7 +267,14 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S.
 enableAutoSort();
 initHelp();
 (async () => {
+  const back = new URLSearchParams(location.hash.slice(1) + "&" + location.search.slice(1));   // quay về từ Google
   const { data: { session } } = await sb.auth.getSession();
-  if (session) enterApp(); else show("login");
+  if (/access_token|error_description|[?&]code=/.test(location.hash + location.search)) history.replaceState(null, "", location.pathname);
+  if (session) enterApp();
+  else {
+    show("login");
+    const er = back.get("error_description");
+    if (er) loginMsg(/chưa được cấp quyền|403|not allowed|hook/i.test(er) ? "Gmail này chưa được cấp quyền ở siêu thị nào. Nhờ Admin siêu thị thêm Gmail của bạn (Quản lý → Phân quyền) rồi bấm lại." : er.replace(/\+/g, " "));
+  }
   console.info("Thi đua v2 ·", SUPABASE_URL);
 })();
