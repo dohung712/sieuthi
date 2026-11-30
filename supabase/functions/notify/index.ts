@@ -1,4 +1,4 @@
-import { appUrl } from "../_shared/common.ts";
+import { appUrl, rest, rpc } from "../_shared/common.ts";
 // Edge Function "notify": gửi tóm tắt ngày / tuần qua Telegram.
 //  - mode "tick": lịch pg_cron gọi 5 phút/lần (xác thực bằng x-cron-secret), tự gửi khi tới giờ
 //  - mode "preview" | "send" | "test" | "detect": gọi từ giao diện (xác thực bằng phiên đăng nhập)
@@ -14,13 +14,8 @@ const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;const CORS = {
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
 
-async function rest(path: string, init: RequestInit = {}) {
-  const r = await fetch(URL_BASE + "/rest/v1/" + path, { ...init, headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json", ...(init.headers || {}) } });
-  const t = await r.text(); let out: any; try { out = JSON.parse(t); } catch { out = t; }
-  if (!r.ok) throw new Error(typeof out === "object" ? (out.message || JSON.stringify(out)) : String(out));
-  return out;
-}
-const rpc = (fn: string, args: Record<string, unknown> = {}) => rest("rpc/" + fn, { method: "POST", body: JSON.stringify(args) });
+// ST3: dùng rest / rpc chung (tự đọc ghi đúng schema của siêu thị đang chạy)
+
 
 function vnParts(d = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
