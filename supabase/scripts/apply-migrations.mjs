@@ -81,6 +81,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const supers = superEmails();
   for (const e of supers) await sql(`insert into ${S}.memberships(email, role, active, is_super) values ('${q(e)}', 'owner', true, true)
     on conflict (email) do update set role = 'owner', active = true, is_super = true;`);
-  console.log(`Đã đảm bảo ${supers.length} tài khoản quản trị hệ thống (email trong SUPER_EMAIL).`);
+  // Email không còn trong SUPER_EMAIL → bỏ quyền quản trị hệ thống (vẫn giữ tài khoản + quyền Admin / QL ở siêu thị nếu có)
+  const gone = await sql(`update ${S}.memberships set is_super = false where is_super and email <> all(array[${supers.map((e) => `'${q(e)}'`).join(",")}]::text[]) returning 1`);
+  console.log(`Đã đảm bảo ${supers.length} tài khoản quản trị hệ thống (email trong SUPER_EMAIL)` + (gone.length ? `, bỏ quyền ${gone.length} tài khoản cũ.` : "."));
   if (S !== "public") await exposeSchema(S);
 }
