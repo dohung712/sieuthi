@@ -5,6 +5,13 @@ import { home } from "./admin-home.js";
 import { starCardHtml, bindStarCard, dailyTarget, dailyPct, dailyMin } from "../star-rules.js";
 import { suggestHtml, bindSuggest } from "./admin-suggest.js";
 import { isAdmin, roleName } from "../roles.js";
+// Mã bí mật nối Drive: tạo 1 lần / phiên (không đổi khi trang vẽ lại) để copy sang Apps Script không bị lệch
+let DR_SEC = "";
+function drSecret() {
+  try { DR_SEC ||= sessionStorage.getItem("st-drsec") || ""; } catch { /* bỏ qua */ }
+  if (!DR_SEC) { DR_SEC = Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, "0")).join(""); try { sessionStorage.setItem("st-drsec", DR_SEC); } catch { /* bỏ qua */ } }
+  return DR_SEC;
+}
 import { sb, S, rpc, notify, callFn, onChange, isOwner, isManager, loadStaff, loadItems, loadSettings, loadLocked, loadPending, depts, staffById, setting, errMsg, roleLabel, visibleStaff } from "../store.js";
 
 const TABS = [
@@ -529,8 +536,10 @@ async function settings(body) {
         <li>Deploy → New deployment → loại <b>Web app</b> · Execute as: <b>Me</b> · Who has access: <b>Anyone</b> → Deploy → cho phép quyền (Advanced → Go to … → Allow) → copy <b>Web app URL</b>.</li>
         <li>Dán Web app URL + mã bí mật vào 2 ô dưới → 💾 Lưu.</li></ol>
       <div class="fields"><label>Web app URL<input id="drUrl" placeholder="${aiStatus.DRIVE ? "•••••• (đã lưu — dán địa chỉ mới để thay)" : "https://script.google.com/macros/s/…/exec"}" autocomplete="off"></label>
-        <label>Mã bí mật (SECRET)<input id="drSec" value="${aiStatus.DRIVE ? "" : esc(Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, "0")).join(""))}" placeholder="${aiStatus.DRIVE ? "(đã lưu — chỉ nhập khi đổi)" : ""}" autocomplete="off"></label></div>
-      <div class="row"><button class="btn primary" id="drSave" type="button">💾 Lưu nối Drive</button><span class="tiny muted">Tool tự tạo các thư mục con (ảnh việc, lịch ca, BI…) trong thư mục gốc.</span></div></div>` : ""}
+        <label>Mã bí mật (SECRET) — phải GIỐNG HỆT Script property SECRET<input id="drSec" value="${esc(drSecret())}" autocomplete="off"></label></div>
+      <p class="tiny muted" style="margin:2px 0 6px">${aiStatus.DRIVE ? "Đã lưu nối Drive. Báo <b>sai mã bí mật</b> → copy mã trong ô trên dán vào Script property <b>SECRET</b> (đúng tên, không thêm dấu cách / ngoặc kép) rồi bấm 💾 Lưu nối Drive (để trống ô URL nếu không đổi) → 🧪 Kiểm tra." : "Mã này giữ nguyên tới khi lưu — copy sang Apps Script trước khi bấm Lưu."}</p>
+      <div class="row"><button class="btn small" id="drCopy" type="button">📋 Copy mã bí mật</button><button class="btn primary" id="drSave" type="button">💾 Lưu nối Drive</button><button class="btn small" id="drTest" type="button">🧪 Kiểm tra kết nối</button><span class="small" id="drMsg"></span></div>
+      <p class="tiny muted">Tool tự tạo các thư mục con (ảnh việc, lịch ca, BI…) trong thư mục gốc.</p></div>` : ""}
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🤖 Trợ lý AI (tuỳ chọn)</h2><span class="pill ${aiStatus.GEMINI_API_KEY ? "ok" : "mute"}">${aiStatus.GEMINI_API_KEY ? "Đã bật" : "Chưa bật"}</span></div>
       <p class="small muted">Trợ lý luôn trả lời được các câu thống kê thường gặp. Muốn hỏi tự do (AI), lấy khoá miễn phí tại <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a> rồi dán vào đây. Khoá chỉ lưu ở máy chủ.</p>
       <div class="row"><input id="aiKey" type="password" class="grow" style="width:auto" placeholder="${aiStatus.GEMINI_API_KEY ? "•••••• (đã lưu — dán khoá mới để thay)" : "AIza…"}" autocomplete="off"><button class="btn" id="aiSave" type="button">Lưu khoá</button>${aiStatus.GEMINI_API_KEY ? `<button class="btn ghost danger" id="aiDel" type="button">Gỡ</button>` : ""}</div></div>
@@ -552,11 +561,17 @@ async function settings(body) {
     try { await save([["HIDE", v]]); toast("Đã lưu cài đặt ẩn"); } catch (x) { err(x); }
   };
   $("#aiSave").onclick = async () => { const k = $("#aiKey").value.trim(); if (k.length < 20) return toast("Khoá chưa đúng"); try { await rpc("set_private_setting", { p_key: "GEMINI_API_KEY", p_value: k }); toast("Đã lưu khoá AI"); settings(body); } catch (x) { err(x); } };
+  $("#drCopy")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText($("#drSec").value.trim()); toast("Đã copy mã bí mật — dán vào Script property SECRET"); } catch { $("#drSec").select(); toast("Bôi đen sẵn — bấm Ctrl+C / giữ để copy"); } });
+  $("#drTest")?.addEventListener("click", async () => {
+    const m = $("#drMsg"); m.textContent = "Đang kiểm tra…";
+    try { await callFn("tasks", { mode: "shift_latest" }); m.innerHTML = "✅ Nối Drive tốt"; }
+    catch (x) { const t = errMsg(x); m.innerHTML = "❌ " + esc(t) + (/bí mật/.test(t) ? " — mã trong tool và Script property SECRET đang khác nhau" : /quyền|authoriz|permission/i.test(t) ? " — Apps Script chưa cấp quyền: Deploy lại, bấm Allow" : ""); }
+  });
   $("#drSave")?.addEventListener("click", async () => {
     const u = $("#drUrl").value.trim(), s = $("#drSec").value.trim();
     if (u && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) return toast("Địa chỉ phải dạng https://script.google.com/macros/s/…/exec", 5000);
     if (!u && !s) return toast("Dán Web app URL (và mã bí mật) trước đã");
-    try { if (u) await rpc("set_private_setting", { p_key: "DRIVE_UPLOAD_URL", p_value: u }); if (s) await rpc("set_private_setting", { p_key: "DRIVE_UPLOAD_SECRET", p_value: s }); toast("✅ Đã lưu nối Google Drive", 3500); settings(body); } catch (x) { err(x); }
+    try { if (u) await rpc("set_private_setting", { p_key: "DRIVE_UPLOAD_URL", p_value: u }); if (s) await rpc("set_private_setting", { p_key: "DRIVE_UPLOAD_SECRET", p_value: s }); toast("✅ Đã lưu nối Google Drive — bấm 🧪 Kiểm tra kết nối", 4000); settings(body); } catch (x) { err(x); }
   });
   $("#aiDel")?.addEventListener("click", async () => { try { await rpc("set_private_setting", { p_key: "GEMINI_API_KEY", p_value: "" }); toast("Đã gỡ khoá AI"); settings(body); } catch (x) { err(x); } });
   body.onclick = (e) => { const b = e.target.closest("[data-delrule]"); if (b) b.closest("tr").remove(); };
