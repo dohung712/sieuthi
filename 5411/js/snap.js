@@ -47,7 +47,7 @@ async function proxyImages(scope, restore) {
   await Promise.all(imgs.map(async (img) => {
     const id = (img.src.match(/[?&]id=([\w-]+)/) || [])[1]; if (!id) return;
     try {
-      const r = await fetch(SUPABASE_URL + "/functions/v1/imgproxy", { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + (session?.access_token || "") }, body: JSON.stringify({ id, sz: 800 }) });
+      const r = await fetch(SUPABASE_URL + "/functions/v1/imgproxy", { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + (session?.access_token || ""), "x-store": "5411" }, body: JSON.stringify({ id, sz: 800 }) });
       if (!r.ok) return;
       // nhúng thẳng dữ liệu ảnh (data:) — đường dẫn blob: bị công cụ chụp gắn thêm tham số nên hỏng
       const blob = await r.blob(), url = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });

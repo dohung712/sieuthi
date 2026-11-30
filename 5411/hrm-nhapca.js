@@ -13,7 +13,7 @@
   document.body.appendChild(box); window.__toolcaBox = box;
   const logEl = box.querySelector("#tcLog");
   const log = (t, color) => { const p = document.createElement("div"); p.textContent = t; if (color) p.style.color = color; logEl.appendChild(p); box.scrollTop = box.scrollHeight; };
-  const post = async (body) => { const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const j = await r.json(); if (j.status !== "success") throw new Error(j.message || "Lỗi máy chủ tool"); return j; };
+  const post = async (body) => { const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", "x-store": "5411" }, body: JSON.stringify(body) }); const j = await r.json(); if (j.status !== "success") throw new Error(j.message || "Lỗi máy chủ tool"); return j; };
   const finish = (ok) => { const b = document.createElement("button"); b.textContent = "Đóng"; b.style.cssText = "margin-top:10px;padding:6px 14px;border-radius:8px;border:1px solid #ccc;background:#f4f6fa;cursor:pointer"; b.onclick = () => { box.remove(); window.__toolca = false; }; box.appendChild(b); if (ok) box.style.borderTopColor = "#0f9d63"; };
 
   let token = (location.hash.match(/toolca=([a-f0-9]{40})/) || [])[1];
