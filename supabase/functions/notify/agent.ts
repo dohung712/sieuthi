@@ -6,12 +6,9 @@
 //     đọc trang tính lỗi, NV có việc mà chưa bật thông báo, lịch ca trùng lịch bận, số BI kẹt
 //  4. Khung giờ AGENT_TIMES: gom hộp duyệt gửi Giám đốc / QL (thông báo đẩy + Telegram); CN khung cuối kèm phân tích tuần
 // Mọi danh sách tên NV chỉ nằm trong thuộc tính không liệt kê (không in ra log công khai).
-import { rest, rpc, vnParts, addDays } from "../_shared/common.ts";
+import { rest, rpc, vnParts, addDays, appUrl } from "../_shared/common.ts";
 import { pushMany, type PushData } from "../_shared/webpush.ts";
-import { shotAiCheck } from "../_shared/shotai.ts";
-
-const APP = (Deno.env.get("APP_URL") || "");
-const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+import { shotAiCheck } from "../_shared/shotai.ts";const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
 const dayStart = (d: string) => encodeURIComponent(`${d}T00:00:00+07:00`);
 const toMin = (hm: string) => { const m = String(hm || "").match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; };
@@ -91,7 +88,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
       const slot = curSlot(slots, vn.hm);
       const by = new Map<string, string[]>();
       for (const ln of lines) for (const b of await bosses(vn.date, ln.staff, slot)) by.set(b, [...(by.get(b) || []), ln.text]);
-      if (by.size) await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: `🚨 ${l.length} việc quá hạn chưa nộp`, body: l.slice(0, 5).join("\n"), url: APP + "#duyet", tag: "agent-late", kind: "escalate", jobs: hit.map((j) => j.id) } as PushData })));
+      if (by.size) await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: `🚨 ${l.length} việc quá hạn chưa nộp`, body: l.slice(0, 5).join("\n"), url: appUrl() + "#duyet", tag: "agent-late", kind: "escalate", jobs: hit.map((j) => j.id) } as PushData })));
       for (let i = 0; i < hit.length; i += 150) await rest(`jobs?id=in.(${hit.slice(i, i + 150).map((j) => j.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ escalated_at: nowIso }) });
       out.escalated = hit.length;
     }
@@ -126,7 +123,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
     if (sc.length) {
       const by = new Map<string, any[]>(), slot = curSlot(slots, vn.hm);
       for (const x of sc) for (const b of await bosses(vn.date, [x.staff_id], slot)) by.set(b, [...(by.get(b) || []), x]);
-      await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: `📱 ${l.length} ảnh báo cáo cần kiểm tra`, body: l.slice(0, 4).map((x) => `• ${name(x.staff_id)}: ${x.title}`).join("\n") + "\nNV cam kết đã báo cáo LINE — bấm để xem ảnh", url: APP + "#duyet", tag: "agent-shot", kind: "escalate", jobs: l.map((x) => x.job_id).filter(Boolean) } as PushData })));
+      await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: `📱 ${l.length} ảnh báo cáo cần kiểm tra`, body: l.slice(0, 4).map((x) => `• ${name(x.staff_id)}: ${x.title}`).join("\n") + "\nNV cam kết đã báo cáo LINE — bấm để xem ảnh", url: appUrl() + "#duyet", tag: "agent-shot", kind: "escalate", jobs: l.map((x) => x.job_id).filter(Boolean) } as PushData })));
       await rest(`agent_items?id=in.(${sc.map((x) => x.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ alerted_at: nowIso }) });
       out.shotCheck = sc.length;
     }
@@ -139,7 +136,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
       const by = new Map<string, any[]>(), slot = curSlot(slots, vn.hm);
       for (const x of rq) for (const b of await bosses(vn.date, [x.staff_id], slot)) by.set(b, [...(by.get(b) || []), x]);
       const KN: Record<string, string> = { rs_move: "xin dời Roadshow", req_delay: "xin dời hạn", req_excuse: "xin miễn" };
-      await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: `🙋 ${l.length} yêu cầu chờ duyệt`, body: l.slice(0, 4).map((x) => `• ${name(x.staff_id)} ${KN[x.kind] || ""}: ${x.detail || x.title}`.slice(0, 120)).join("\n"), url: APP + "#duyet", tag: "agent-req", kind: "escalate" } as PushData })));
+      await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: `🙋 ${l.length} yêu cầu chờ duyệt`, body: l.slice(0, 4).map((x) => `• ${name(x.staff_id)} ${KN[x.kind] || ""}: ${x.detail || x.title}`.slice(0, 120)).join("\n"), url: appUrl() + "#duyet", tag: "agent-req", kind: "escalate" } as PushData })));
       await rest(`agent_items?id=in.(${rq.map((x) => x.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ alerted_at: nowIso }) });
       out.requests = rq.length;
     }
@@ -159,7 +156,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
       const seen = new Set<string>(), lines: string[] = [];
       for (const j of left) { const k = j.group_key || "j" + j.id; if (seen.has(k)) continue; seen.add(k); const who = left.filter((x) => (x.group_key || "j" + x.id) === k).map((x) => x.staff_id); lines.push(`• ${who.length > 1 ? "Ca (" + who.map(name).join(", ") + ")" : name(j.staff_id)}: ${j.title} (hạn ${hmOf(j.due_at)})`); }
       const to2 = await bosses(vn.date, [...new Set(left.map((j) => j.staff_id))], i + 1);
-      await pushMany(to2.map((staff_id) => ({ staff_id, data: { title: `🔚 Hết ca ${i + 1}: còn ${lines.length} việc chưa nộp`, body: lines.slice(0, 5).join("\n"), url: APP + "#jobs", tag: "agent-slot", kind: "slotend", jobs: left.map((j) => j.id) } as PushData })));
+      await pushMany(to2.map((staff_id) => ({ staff_id, data: { title: `🔚 Hết ca ${i + 1}: còn ${lines.length} việc chưa nộp`, body: lines.slice(0, 5).join("\n"), url: appUrl() + "#jobs", tag: "agent-slot", kind: "slotend", jobs: left.map((j) => j.id) } as PushData })));
       out.slotEnd = (out.slotEnd as number || 0) + lines.length;
     }
   } catch (e) { out.slotError = String((e as Error).message).slice(0, 160); }
@@ -203,7 +200,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
         const have = new Set(((await rest(`pg_schedule?select=staff_id&d=gte.${mon}&d=lte.${addDays(mon, 6)}&limit=2000`)) as any[]).map((x) => x.staff_id));
         const miss = pgs.filter((s) => !have.has(s.id));
         if (miss.length && [5, 6].includes(vn.dow) && vn.hm >= "18:00" && vn.hm < "22:00" && (await once(vn.date, "pgweek-remind")))
-          await pushMany(miss.map((s) => ({ staff_id: s.id, data: { title: "🗓️ Điền lịch làm việc tuần sau", body: `Hạn trước 22:00 thứ 7 — Báo cáo → 🗓️ Lịch làm việc tuần sau (tuần ${mon.slice(8)}/${mon.slice(5, 7)})`, url: APP + "#report", tag: "pg-week", kind: "manual" } as PushData })));
+          await pushMany(miss.map((s) => ({ staff_id: s.id, data: { title: "🗓️ Điền lịch làm việc tuần sau", body: `Hạn trước 22:00 thứ 7 — Báo cáo → 🗓️ Lịch làm việc tuần sau (tuần ${mon.slice(8)}/${mon.slice(5, 7)})`, url: appUrl() + "#report", tag: "pg-week", kind: "manual" } as PushData })));
         if (miss.length && ((vn.dow === 6 && vn.hm >= "22:00") || vn.dow === 0))
           items.push({ key: "pg_week:" + mon, kind: "pg_week", needs_decision: false, title: `${miss.length} PG chưa điền lịch làm việc tuần ${mon.slice(8)}/${mon.slice(5, 7)}`, detail: miss.map((s) => name(s.id)).join(", ") + " — quá hạn 22:00 thứ 7. Xem: Giao việc → 🗓️ Lịch ca → 🗓️ Lịch PG tuần." });
       }
@@ -227,7 +224,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
     const urgent = added.filter((x) => x.urgent);
     if (urgent.length) {
       const to = await leaders();
-      await pushMany(to.map((staff_id) => ({ staff_id, data: { title: "⚠️ Trợ lý vận hành: cần xử lý gấp", body: urgent.map((x) => "• " + x.title).join("\n"), url: APP + "#duyet", tag: "agent-urgent", kind: "agent" } as PushData })));
+      await pushMany(to.map((staff_id) => ({ staff_id, data: { title: "⚠️ Trợ lý vận hành: cần xử lý gấp", body: urgent.map((x) => "• " + x.title).join("\n"), url: appUrl() + "#duyet", tag: "agent-urgent", kind: "agent" } as PushData })));
       await rest(`agent_items?id=in.(${urgent.map((x) => x.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ alerted_at: nowIso }) });
       alerts = urgent.map((x) => x.title);
     }
@@ -267,20 +264,20 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
         const wk = await weekly(vn.date, name);
         if (wk) { L.push("", ...wk.lines); await addItems([{ key: "weekly:" + vn.date, kind: "weekly", needs_decision: false, title: `Phân tích công việc tuần ${addDays(vn.date, -6).slice(8)}/${addDays(vn.date, -6).slice(5, 7)}–${vn.date.slice(8)}/${vn.date.slice(5, 7)}`, detail: wk.plain }]); }
       }
-      L.push("", `Duyệt nhanh: ${APP}#duyet`);
+      L.push("", `Duyệt nhanh: ${appUrl()}#duyet`);
       digest = L.join("\n");
       const ids = open.filter((x) => x.id).map((x) => x.id);
       if (ids.length) await rest(`agent_items?id=in.(${ids.join(",")})&digest_at=is.null`, { method: "PATCH", body: JSON.stringify({ digest_at: nowIso }) });
       if (need.length) {
         const to = await leaders();
-        await pushMany(to.map((staff_id) => ({ staff_id, data: { title: `📥 ${need.length} mục chờ duyệt (${t})`, body: need.slice(0, 5).map((x) => "• " + x.title).join("\n"), url: APP + "#duyet", tag: "agent-digest", kind: "agent" } as PushData })));
+        await pushMany(to.map((staff_id) => ({ staff_id, data: { title: `📥 ${need.length} mục chờ duyệt (${t})`, body: need.slice(0, 5).map((x) => "• " + x.title).join("\n"), url: appUrl() + "#duyet", tag: "agent-digest", kind: "agent" } as PushData })));
       }
       out.digest = t;
     }
   } catch (e) { out.digestError = String((e as Error).message).slice(0, 160); }
 
   Object.defineProperty(out, "digestText", { value: digest, enumerable: false });
-  Object.defineProperty(out, "alertText", { value: alerts.length ? `⚠️ <b>TRỢ LÝ VẬN HÀNH: CẦN XỬ LÝ GẤP</b>\n${alerts.map((a) => "• " + esc(a)).join("\n")}\n\nXem: ${APP}#duyet` : null, enumerable: false });
+  Object.defineProperty(out, "alertText", { value: alerts.length ? `⚠️ <b>TRỢ LÝ VẬN HÀNH: CẦN XỬ LÝ GẤP</b>\n${alerts.map((a) => "• " + esc(a)).join("\n")}\n\nXem: ${appUrl()}#duyet` : null, enumerable: false });
   return out;
 }
 

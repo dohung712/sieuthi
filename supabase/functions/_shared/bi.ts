@@ -1,7 +1,7 @@
 // B16 Số liệu BI: AI (Gemini) đọc ảnh chụp app BI công ty trong thư mục Drive "00 - Nhập doanh thu và thi đua"
 //   → bảng bi_files (số đọc được từng ảnh) → bảng thi đua siêu thị store_contest (TGD, AAR + TỔNG).
 // Dùng ở Edge Function "bi" (QL bấm đọc / chọn ảnh) và "notify" (tự đọc 30 phút / lần).
-import { rest, rpc, gemini, vnParts } from "./common.ts";
+import { rest, rpc, gemini, vnParts, appUrl } from "./common.ts";
 import { drive, driveVersion } from "./drive.ts";
 import { pushMany } from "./webpush.ts";
 
@@ -237,7 +237,7 @@ export async function proposeFromCards(actor: string) {
   if (who.length) {
     try {
       const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null");
-      await pushMany(mgr.map((x) => ({ staff_id: x.staff_id, data: { title: `🟡 ${who.length} số BI của NV chờ duyệt`, body: "Không tự cập nhật được (tắt tự cập nhật hoặc ngày đã khoá sổ) — mở trang Siêu thị để xử lý", url: (Deno.env.get("APP_URL") || "") + "#store", tag: "bi-approve" } })));
+      await pushMany(mgr.map((x) => ({ staff_id: x.staff_id, data: { title: `🟡 ${who.length} số BI của NV chờ duyệt`, body: "Không tự cập nhật được (tắt tự cập nhật hoặc ngày đã khoá sổ) — mở trang Siêu thị để xử lý", url: appUrl() + "#store", tag: "bi-approve" } })));
     } catch { /* không có máy nào bật thông báo */ }
   }
   return made;

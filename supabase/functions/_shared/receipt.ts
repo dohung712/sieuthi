@@ -3,11 +3,8 @@
 //    (giao qua Telegram → tin Telegram; giao trên app → thông báo đẩy cho QL đó, bấm mở trang Giao việc)
 //  • rtErrAlert: dòng việc lặp lại bị lỗi (cột Tool hiểu "LỖI…") → báo Admin ngay (chỉ khi danh sách lỗi đổi)
 //  • rtZeroAlert: việc lặp lại tới giờ hạn mà KHÔNG giao được cho ai (không ai có ca, sai mã NV…) → báo Admin, mỗi việc 1 lần / ngày
-import { rest, vnParts, addDays } from "./common.ts";
-import { pushMany, type PushData } from "./webpush.ts";
-
-const APP = (Deno.env.get("APP_URL") || "");
-const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
+import { rest, vnParts, addDays, appUrl } from "./common.ts";
+import { pushMany, type PushData } from "./webpush.ts";const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
 const hmOf = (iso: string) => vnParts(new Date(iso)).hm;
 const priv = async (k: string) => (await rest("private_settings?select=value&key=eq." + k))[0]?.value as string | undefined;
 const setSetting = (key: string, value: unknown) => rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
@@ -30,7 +27,7 @@ async function tellOwner(text: string, title: string, body: string, tag: string)
   const tg = await tgAdmins(text).catch(() => 0);
   const own: any[] = await rest("memberships?select=staff_id&active=eq.true&role=eq.owner&staff_id=not.is.null").catch(() => []);
   const ids = [...new Set(own.map((m) => m.staff_id))];
-  if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title, body, url: APP + "#jobs", tag, kind: "manual" } as PushData }))).catch(() => {});
+  if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title, body, url: appUrl() + "#jobs", tag, kind: "manual" } as PushData }))).catch(() => {});
   return { tg, push: ids.length };
 }
 
@@ -76,7 +73,7 @@ export async function receiptAuto() {
       if (m[0]?.staff_id) {
         await pushMany([{ staff_id: m[0].staff_id, data: { title: `📬 ${okN}/${total} NV đã nhận: ${rc.title}`.slice(0, 120),
           body: callList.length ? `Chưa nhận / chưa xem: ${callList.slice(0, 8).join(", ")}${callList.length > 8 ? "…" : ""}` : "Tất cả đã nhận việc",
-          url: APP + "#jobs", tag: "receipt-" + String(rc.batch).slice(0, 8), kind: "manual" } as PushData }]).catch(() => {});
+          url: appUrl() + "#jobs", tag: "receipt-" + String(rc.batch).slice(0, 8), kind: "manual" } as PushData }]).catch(() => {});
         delivered = true;
       } else if (rc.via !== "tg") delivered = (await tgAdmins(text).catch(() => 0)) > 0;
     }

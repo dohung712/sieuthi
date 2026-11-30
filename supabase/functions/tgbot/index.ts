@@ -3,15 +3,12 @@
 //   • giao việc 1 lần cho NV / bộ phận · 📢 thông báo cho mọi người (NV bấm Đã nhận, nhắc trước giờ diễn ra) · chữ chạy đầu trang
 // Gọi từ Telegram (webhook, kèm X-Telegram-Bot-Api-Secret-Token) hoặc từ tool (Admin: setup / status / off).
 // Nối: tool → Cài đặt → Telegram → 💬 Bot nhắc việc → Bật bot → nhắn /noi <mã> cho bot.
-import { json, CORS, rest, rpc, member, gemini, vnParts, addDays, URL_BASE } from "../_shared/common.ts";
+import { json, CORS, rest, rpc, member, gemini, vnParts, addDays, URL_BASE, appUrl, storeCode } from "../_shared/common.ts";
 import { aiKey } from "../_shared/advisor.ts";
 import { drive, driveVersion } from "../_shared/drive.ts";
 import { rtSync } from "../_shared/rtask.ts";
 import { NEW_TAB, parseRow2 } from "../_shared/rtask2.ts";
-import { pushMany } from "../_shared/webpush.ts";
-
-const APP_URL = (Deno.env.get("APP_URL") || "");
-const s = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+import { pushMany } from "../_shared/webpush.ts";const s = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 const nv = (v: unknown) => s(v).replace(/Đ/g, "D").replace(/đ/g, "d").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const priv = async (k: string) => (await rest("private_settings?select=value&key=eq." + k))[0]?.value as string | undefined;
 const setPriv = (k: string, v: string) => rest("private_settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: k, value: v, updated_at: new Date().toISOString() }) });
@@ -260,7 +257,7 @@ async function pushNew(batch: string) {   // giống push mode job_new (D22)
   if (!jobs.length) return "";
   const by = new Map<string, any[]>(); for (const j of jobs) by.set(j.staff_id, [...(by.get(j.staff_id) || []), j]);
   const when = (iso: string) => { const d = new Date(Date.parse(iso) + 7 * 3600e3).toISOString(); return `${d.slice(11, 16)} ${d.slice(8, 10)}/${d.slice(5, 7)}`; };
-  const r = await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: (l[0].info ? "📢 Thông báo: " : "📌 Việc mới: ") + l[0].title, body: `Hạn ${when(l[0].due_at)} · bấm để xem`, url: APP_URL + "#today", tag: "jobs-new-" + batch.slice(0, 8), kind: "new", jobs: l.map((j) => j.id) } })));
+  const r = await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: (l[0].info ? "📢 Thông báo: " : "📌 Việc mới: ") + l[0].title, body: `Hạn ${when(l[0].due_at)} · bấm để xem`, url: appUrl() + "#today", tag: "jobs-new-" + batch.slice(0, 8), kind: "new", jobs: l.map((j) => j.id) } })));
   for (let i = 0; i < jobs.length; i += 150) await rest(`jobs?id=in.(${jobs.slice(i, i + 150).map((j) => j.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
   return `Đã báo ngay ${r.staff} NV${by.size - r.staff > 0 ? ` · ${by.size - r.staff} NV chưa bật thông báo` : ""}`;
 }
@@ -416,7 +413,7 @@ Deno.serve(async (req) => {
       await setPriv("TGBOT_SECRET", sec); await setPriv("TGBOT_EMAIL", m.email);
       const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
       await setPriv("TGBOT_LINK", JSON.stringify({ code, exp: Date.now() + 10 * 60e3 }));
-      await tg("setWebhook", { url: `${URL_BASE}/functions/v1/tgbot`, secret_token: sec, allowed_updates: ["message", "callback_query", "my_chat_member", "channel_post"], drop_pending_updates: true });
+      await tg("setWebhook", { url: `${URL_BASE}/functions/v1/tgbot?store=${encodeURIComponent(storeCode())}`, secret_token: sec, allowed_updates: ["message", "callback_query", "my_chat_member", "channel_post"], drop_pending_updates: true });
       await tg("setMyCommands", { commands: [{ command: "help", description: "Cách nhắn bot" }, { command: "huy", description: "Bỏ bản nháp" }] }).catch(() => {});
       const bot = await tg("getMe", {});
       return json({ status: "success", bot: bot.username, code, linked: (await admins()).length });

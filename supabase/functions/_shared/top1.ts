@@ -1,11 +1,8 @@
 // D30 🏆 Trợ Lý top 1 — bản tổng kết 22:00 cho từng NV (số liệu ghép từ dữ liệu thật; AI chỉ viết đánh giá + lời khuyên).
 // Chạy trong lượt 5 phút của notify: từ TOP1_TIME, mỗi lượt soạn tối đa TOP1_BATCH NV chưa có bản hôm nay → gửi thông báo đẩy ngay;
 // soạn xong hết → gửi bản tổng hợp cho QL / Admin (thông báo đẩy + Telegram nhóm điều hành).
-import { rest, vnParts, addDays, gemini } from "./common.ts";
-import { pushMany } from "./webpush.ts";
-
-const APP = (Deno.env.get("APP_URL") || "");
-const dayStart = (d: string) => encodeURIComponent(`${d}T00:00:00+07:00`);
+import { rest, vnParts, addDays, gemini, appUrl } from "./common.ts";
+import { pushMany } from "./webpush.ts";const dayStart = (d: string) => encodeURIComponent(`${d}T00:00:00+07:00`);
 const hmOf = (iso: string) => vnParts(new Date(iso)).hm;
 const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
 const nv = (v: unknown) => String(v ?? "").replace(/Đ/g, "D").replace(/đ/g, "d").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s/g, "");
@@ -142,7 +139,7 @@ export async function top1Run(opts: { d?: string; limit?: number; only?: string;
     await rest("top1_reports?on_conflict=staff_id,d", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
       body: JSON.stringify({ staff_id: s.id, d, data: f, text, summary, created_at: new Date().toISOString() }) });
     if (opts.push !== false) {
-      const r = await pushMany([{ staff_id: s.id, data: { title: "🏆 Trợ Lý top 1 · tổng kết ngày", body: summary.slice(0, 180), url: APP + "#top1", tag: "top1-" + d, kind: "manual" } as any }]).catch(() => ({ staff: 0 }));
+      const r = await pushMany([{ staff_id: s.id, data: { title: "🏆 Trợ Lý top 1 · tổng kết ngày", body: summary.slice(0, 180), url: appUrl() + "#top1", tag: "top1-" + d, kind: "manual" } as any }]).catch(() => ({ staff: 0 }));
       if ((r as any).staff) await rest(`top1_reports?staff_id=eq.${encodeURIComponent(s.id)}&d=eq.${d}`, { method: "PATCH", body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
     }
     done.push(s.id);
@@ -162,6 +159,6 @@ export async function top1Digest(d: string) {
   const text = [`🏆 Trợ Lý top 1 · tổng hợp ${dm(d)}`, `📋 Cả đội: ${ok + late}/${tot} việc xong · đúng hạn ${ok} · trễ ${late} · sót ${miss}`,
     good.length ? `🌟 Làm tốt: ${good.map((f) => `${short(f.ten)} (${f.dung_han}/${f.tong_viec})`).join(", ")}` : "",
     warn.length ? `⚠️ Cần nhắc:\n${warn.map((f) => `• ${short(f.ten)}: ${[f.bo_lo ? `sót ${f.bo_lo}` : "", f.tre ? `trễ ${f.tre}` : "", f.bao_cao_ngay === "chưa nộp" && f.ca_hom_nay !== "OFF" ? "chưa nộp báo cáo ngày" : ""].filter(Boolean).join(", ")}`).join("\n")}` : "✅ Không ai cần nhắc",
-    `Đã gửi ${rows.length} bản tổng kết cho NV. Xem từng người: ${APP}#top1`].filter(Boolean).join("\n");
+    `Đã gửi ${rows.length} bản tổng kết cho NV. Xem từng người: ${appUrl()}#top1`].filter(Boolean).join("\n");
   return { text, short: `${ok + late}/${tot} việc xong · ${good.length} NV tốt · ${warn.length} cần nhắc` };
 }

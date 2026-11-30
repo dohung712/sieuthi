@@ -1,16 +1,46 @@
 // Dùng chung cho các Edge Function của Thi đua v2
+import { AsyncLocalStorage } from "node:async_hooks";
 export const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 export const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 export const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-cron-secret",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-cron-secret, x-store",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 export const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
 
+// ---------- Nhiều siêu thị trên 1 máy chủ (ST3): mỗi siêu thị 1 schema (siêu thị mặc định DEFAULT_STORE = public, siêu thị khác = st_<mã>) ----------
+// Mỗi yêu cầu tới Edge Function mang mã siêu thị (header x-store · ?store= · body.store của lịch chạy) → mọi rest / rpc trong yêu cầu đó
+// tự đọc / ghi đúng schema (Accept-Profile / Content-Profile). Không có mã → siêu thị mặc định.
+const DEFAULT_STORE = (Deno.env.get("DEFAULT_STORE") || "5411").trim();
+const als = new AsyncLocalStorage<{ store: string; schema: string }>();
+export const schemaOf = (code: string) => (!code || code === DEFAULT_STORE ? "public" : "st_" + code.toLowerCase().replace(/[^0-9a-z_]/g, ""));
+export const storeCtx = () => als.getStore() || { store: DEFAULT_STORE, schema: "public" };
+export const storeCode = () => storeCtx().store;
+export const appUrl = () => `https://dohung712.github.io/sieuthi/${storeCtx().store}/`;
+export const withStore = <T>(code: string, fn: () => T) => als.run({ store: code, schema: schemaOf(code) }, fn);
+{
+  const d = Deno as any;
+  if (!d.__storeServe) {
+    d.__storeServe = true;
+    const orig = d.serve.bind(Deno);
+    d.serve = (a: any, b?: any) => {
+      const handler = typeof a === "function" ? a : b, opts = typeof a === "function" ? undefined : a;
+      const wrapped = async (req: Request, info: unknown) => {
+        let code = req.headers.get("x-store") || new URL(req.url).searchParams.get("store") || "";
+        if (!code && req.method === "POST") { try { const j = await req.clone().json(); code = String(j?.store || ""); } catch { /* không phải JSON */ } }
+        code = code.replace(/[^0-9A-Za-z_-]/g, "").slice(0, 20) || DEFAULT_STORE;
+        return withStore(code, () => handler(req, info));
+      };
+      return opts ? orig(opts, wrapped) : orig(wrapped);
+    };
+  }
+}
+const profile = (): Record<string, string> => { const s = storeCtx().schema; return s === "public" ? {} : { "Accept-Profile": s, "Content-Profile": s }; };
+
 export async function rest(path: string, init: RequestInit = {}) {
-  const r = await fetch(URL_BASE + "/rest/v1/" + path, { ...init, headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json", ...(init.headers || {}) } });
+  const r = await fetch(URL_BASE + "/rest/v1/" + path, { ...init, headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json", ...profile(), ...(init.headers || {}) } });
   const t = await r.text(); let out: any; try { out = JSON.parse(t); } catch { out = t; }
   if (!r.ok) throw new Error(typeof out === "object" ? (out.message || JSON.stringify(out)) : String(out));
   return out;

@@ -2,11 +2,8 @@
 //  • key:  trả khoá công khai VAPID để trình duyệt đăng ký (mọi thành viên)
 //  • test: gửi thử tới các máy của chính mình
 //  • send: QL nhắc NV (ids, tiêu đề, nội dung) — QL bộ phận chỉ gửi được cho NV bộ phận mình
-import { json, CORS, rest, member } from "../_shared/common.ts";
-import { vapidKeys, sendToSubs, pushMany, ackVerify } from "../_shared/webpush.ts";
-
-const APP_URL = (Deno.env.get("APP_URL") || "");
-
+import { json, CORS, rest, member, appUrl } from "../_shared/common.ts";
+import { vapidKeys, sendToSubs, pushMany, ackVerify } from "../_shared/webpush.ts";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -24,7 +21,7 @@ Deno.serve(async (req) => {
     if (body.mode === "test") {
       const subs = await rest(`push_subs?select=endpoint,p256dh,auth,staff_id&email=eq.${encodeURIComponent(m.email)}`);
       if (!subs.length) throw new Error("Máy này chưa bật thông báo.");
-      const r = await sendToSubs(subs, { title: "✅ Đã bật thông báo", body: "Việc mới, nhắc hạn và việc quá hạn sẽ hiện ở đây.", url: APP_URL + "#today", tag: "test" });
+      const r = await sendToSubs(subs, { title: "✅ Đã bật thông báo", body: "Việc mới, nhắc hạn và việc quá hạn sẽ hiện ở đây.", url: appUrl() + "#today", tag: "test" });
       if (!r.sent) throw new Error("Không gửi được thông báo thử. Tắt rồi bật lại thông báo trên máy này.");
       return json({ status: "success", message: `Đã gửi thử tới ${r.sent} máy` });
     }
@@ -44,7 +41,7 @@ Deno.serve(async (req) => {
         const data = titles.length === 1
           ? { title: "📌 Việc mới: " + titles[0], body: l.length === 1 ? `Hạn ${when(l[0].due_at)} · bấm để xem và sắp xếp thời gian làm` : `Lặp ${l.length} ngày · hạn đầu ${when(l[0].due_at)} · cuối ${vnFmt(l[l.length - 1].due_at).dm}` }
           : { title: `📌 Bạn có ${l.length} việc mới`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n") };
-        return { staff_id, data: { ...data, url: APP_URL + "#today", tag: "jobs-new-" + batch.slice(0, 8), kind: "new", jobs: l.map((j) => j.id) } };
+        return { staff_id, data: { ...data, url: appUrl() + "#today", tag: "jobs-new-" + batch.slice(0, 8), kind: "new", jobs: l.map((j) => j.id) } };
       }));
       for (let i = 0; i < jobs.length; i += 150) await rest(`jobs?id=in.(${jobs.slice(i, i + 150).map((j) => j.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
       const off = [...by.keys()].length - r.staff;
@@ -60,7 +57,7 @@ Deno.serve(async (req) => {
         ids = staff.filter((s) => (m.stores || []).includes(s.dept)).map((s) => s.id);
       }
       const jobs = (Array.isArray(body.jobs) ? body.jobs : []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0).slice(0, 50);
-      const r = await pushMany(ids.map((id: string) => ({ staff_id: id, data: { title, body: text, url: APP_URL + "#today", tag: String(body.tag || "nhac").slice(0, 40), kind: "manual", ...(jobs.length ? { jobs } : {}) } })));
+      const r = await pushMany(ids.map((id: string) => ({ staff_id: id, data: { title, body: text, url: appUrl() + "#today", tag: String(body.tag || "nhac").slice(0, 40), kind: "manual", ...(jobs.length ? { jobs } : {}) } })));
       return json({ status: "success", ...r, message: r.staff ? `Đã gửi thông báo tới ${r.staff} NV (${r.sent} máy)` : "NV này chưa bật thông báo trên điện thoại." });
     }
     throw new Error("Chế độ không hợp lệ.");

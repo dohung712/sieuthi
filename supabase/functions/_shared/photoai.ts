@@ -5,13 +5,10 @@
 //      Hàng hóa, Vệ sinh), tối đa PHOTO_AI_DAILY việc / ngày, mỗi việc ≤ 2 ảnh nhỏ → nằm trong hạn mức miễn phí
 //  • Có vấn đề → ai_findings + mục 📥 Duyệt "photo_flag" (✅ Ảnh đạt / ↩️ Bắt nộp lại)
 //  • fraudDigest: FRAUD_TIME (22:30) gom bất thường trong ngày (kể cả nộp dồn ≥ 5 việc / 10 phút) → Admin (Telegram) + QL (thông báo)
-import { rest, vnParts, addDays, gemini } from "./common.ts";
+import { rest, vnParts, addDays, gemini, appUrl } from "./common.ts";
 import { aiKey } from "./advisor.ts";
 import { pushMany, type PushData } from "./webpush.ts";
-import { tgAdmins } from "./receipt.ts";
-
-const APP = (Deno.env.get("APP_URL") || "");
-const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
+import { tgAdmins } from "./receipt.ts";const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
 const hm = (iso: string) => vnParts(new Date(iso)).hm;
 const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const setSetting = (key: string, value: unknown) => rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
@@ -155,6 +152,6 @@ export async function fraudDigest(cfg: Record<string, any>, force = false, send 
   const tg = await tgAdmins(text).catch(() => 0);
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   const ids = [...new Set(mgr.map((m) => m.staff_id))];
-  if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `🚩 ${list.length} dấu hiệu bất thường hôm nay`, body: [...per.keys()].slice(0, 5).map(nm).join(", "), url: APP + "#ai", tag: "fraud-" + vn.date, kind: "manual" } as PushData }))).catch(() => {});
+  if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `🚩 ${list.length} dấu hiệu bất thường hôm nay`, body: [...per.keys()].slice(0, 5).map(nm).join(", "), url: appUrl() + "#ai", tag: "fraud-" + vn.date, kind: "manual" } as PushData }))).catch(() => {});
   return { findings: list.length, tg, push: ids.length, text };
 }

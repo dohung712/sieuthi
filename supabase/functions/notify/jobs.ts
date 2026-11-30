@@ -3,7 +3,7 @@
 //  • jobMaintenance: mỗi lần tick — chuyển việc quá lâu chưa nộp sang "Bỏ lỡ" (trừ sao), thông báo đẩy (việc mới, sắp tới hạn, quá hạn),
 //    30 phút 1 lần đọc file lịch ca mới nhất trong Drive (tool sắp ca bỏ vào) và lưu vào bảng shifts.
 import * as XLSX from "npm:xlsx@0.18.5";
-import { rest, rpc, vnParts, addDays } from "../_shared/common.ts";
+import { rest, rpc, vnParts, addDays, appUrl } from "../_shared/common.ts";
 import { pushMany, type PushData } from "../_shared/webpush.ts";
 import { drive, driveReady, driveVersion } from "../_shared/drive.ts";
 import { parseShiftAoa, matchStaff } from "../_shared/shift.ts";
@@ -22,9 +22,7 @@ const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(
 const vnHmDm = (iso: string) => { const p = vnParts(new Date(iso)); return { date: p.date, hm: p.hm }; };
 const mins = (n: number) => n >= 1440 ? `${Math.floor(n / 1440)} ngày` : n >= 60 ? `${Math.floor(n / 60)}g${n % 60 ? String(n % 60).padStart(2, "0") : ""}` : `${n}p`;
 const nPhotos = (j: any) => Array.isArray(j.photos) ? j.photos.length : 0;
-const dayStart = (d: string) => encodeURIComponent(`${d}T00:00:00+07:00`);
-const APP = (Deno.env.get("APP_URL") || "");
-
+const dayStart = (d: string) => encodeURIComponent(`${d}T00:00:00+07:00`);
 export async function loadJobs(from: string, to: string) {
   const [jobs, types] = await Promise.all([
     rest(`jobs?select=id,type_id,staff_id,title,due_at,status,done_at,late_min,photos,group_key,done_staff,seen_at&excused=eq.false&due_at=gte.${dayStart(from)}&due_at=lt.${dayStart(addDays(to, 1))}&order=due_at&limit=5000`),
@@ -80,7 +78,7 @@ export function jobDueMsg(store: string, soon: any[], over: any[], names: Map<st
   const L = [`⏰ <b>NHẮC CÔNG VIỆC</b> · ${esc(store)}`];
   if (soon.length) L.push("", `🕐 <b>Sắp tới hạn</b> (trong ${mins(before)}):`, ...soon.map(line));
   if (over.length) L.push("", `⚠️ <b>Quá hạn, chưa nộp ảnh</b> — nộp ngay để tránh bị trừ sao:`, ...over.map(line));
-  L.push("", `Nộp ảnh: ${APP}#today`);
+  L.push("", `Nộp ảnh: ${appUrl()}#today`);
   return L.join("\n");
 }
 
@@ -136,7 +134,7 @@ export function jobDayMsg(store: string, date: string, jobs: any[], types: any[]
     for (const j of g.list.filter((x) => x.status === "todo")) L.push(`${j.due_at < nowIso ? "⚠️" : "⏳"} ${esc(who(j, names))}: ${esc(j.title)} (hạn ${vnHmDm(j.due_at).hm})`);
     for (const j of g.list.filter((x) => x.status === "missed")) L.push(`❌ ${esc(who(j, names))}: ${esc(j.title)} — bỏ lỡ`);
   }
-  L.push("", `Xem ảnh từng NV: ${APP}#jobs`);
+  L.push("", `Xem ảnh từng NV: ${appUrl()}#jobs`);
   return L.join("\n");
 }
 
@@ -162,7 +160,7 @@ export function jobWeekMsg(store: string, from: string, to: string, jobs: any[],
   const lateLine = lateSummary(all, names, new Date().toISOString());
   if (top.length) L.push("", `🏅 Đúng hạn 100%: ${top.join(", ")}`);
   if (lateLine) L.push(`${top.length ? "" : "\n"}⏰ <b>Số lần trễ trong tuần</b>: ${lateLine}`);
-  L.push("", `Chi tiết: ${APP}#jobs`);
+  L.push("", `Chi tiết: ${appUrl()}#jobs`);
   return L.join("\n");
 }
 
@@ -206,12 +204,12 @@ export async function jobMaintenance(cfg: Record<string, any>) {
       .filter((j: any) => !fresh.some((f) => f.id === j.id));
     const over: any[] = await rest(`${sel}&info=eq.false&overdue_at=is.null&due_at=lte.${encodeURIComponent(nowIso)}&due_at=gte.${encodeURIComponent(new Date(now - 864e5).toISOString())}&order=due_at&limit=300`);
     const msgs = [
-      ...groupPush(fresh, (j) => ({ title: "📌 Việc mới: " + j.title, body: `Hạn ${when(j.due_at)} · bấm để xem và nộp ảnh`, url: APP + "#today", tag: "job-" + j.id }),
-        (l) => ({ title: `📌 Bạn có ${l.length} việc mới`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-new" }), "new"),
-      ...groupPush(soon, (j) => ({ title: "⏰ Sắp tới hạn: " + j.title, body: `Hạn ${when(j.due_at)} · nộp ảnh trên tool`, url: APP + "#today", tag: "job-" + j.id }),
-        (l) => ({ title: `⏰ ${l.length} việc sắp tới hạn`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-soon" }), "soon"),
-      ...groupPush(over, (j) => ({ title: "⚠️ Quá hạn: " + j.title, body: `Hạn ${when(j.due_at)} · ${j.template_id ? "nộp ngay (trễ được ghi nhận)" : "nộp ngay để tránh bị trừ sao"}`, url: APP + "#today", tag: "job-" + j.id }),
-        (l) => ({ title: `⚠️ ${l.length} việc quá hạn`, body: l.slice(0, 4).map((j) => `• ${j.title}`).join("\n"), url: APP + "#today", tag: "jobs-over" }), "over"),
+      ...groupPush(fresh, (j) => ({ title: "📌 Việc mới: " + j.title, body: `Hạn ${when(j.due_at)} · bấm để xem và nộp ảnh`, url: appUrl() + "#today", tag: "job-" + j.id }),
+        (l) => ({ title: `📌 Bạn có ${l.length} việc mới`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: appUrl() + "#today", tag: "jobs-new" }), "new"),
+      ...groupPush(soon, (j) => ({ title: "⏰ Sắp tới hạn: " + j.title, body: `Hạn ${when(j.due_at)} · nộp ảnh trên tool`, url: appUrl() + "#today", tag: "job-" + j.id }),
+        (l) => ({ title: `⏰ ${l.length} việc sắp tới hạn`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: appUrl() + "#today", tag: "jobs-soon" }), "soon"),
+      ...groupPush(over, (j) => ({ title: "⚠️ Quá hạn: " + j.title, body: `Hạn ${when(j.due_at)} · ${j.template_id ? "nộp ngay (trễ được ghi nhận)" : "nộp ngay để tránh bị trừ sao"}`, url: appUrl() + "#today", tag: "job-" + j.id }),
+        (l) => ({ title: `⚠️ ${l.length} việc quá hạn`, body: l.slice(0, 4).map((j) => `• ${j.title}`).join("\n"), url: appUrl() + "#today", tag: "jobs-over" }), "over"),
     ];
     // D13: còn 5 phút → nhắc lại; quá hạn → cứ 15 phút nhắc 1 lần (chỉ việc hạn trong hôm nay)
     const soonMin = Math.max(1, Number(cfg.RT_REMIND_SOON_MIN ?? 5) || 5), every = Math.max(5, Number(cfg.RT_NAG_EVERY_MIN ?? 15) || 15);
@@ -219,10 +217,10 @@ export async function jobMaintenance(cfg: Record<string, any>) {
     const nag = ((await rest(`${sel}&info=eq.false&overdue_at=not.is.null&due_at=lt.${encodeURIComponent(nowIso)}&due_at=gte.${dayStart(vn.date)}&order=due_at&limit=500`)) as any[])
       .filter((j) => !over.some((o) => o.id === j.id) && Date.parse(j.nag_at || j.overdue_at) <= now - every * 60000);
     msgs.push(
-      ...groupPush(near, (j) => ({ title: `⏰ Còn ${soonMin} phút: ${j.title}`, body: `Hạn ${when(j.due_at)} · nộp ảnh ngay trên tool`, url: APP + "#today", tag: "job-" + j.id }),
-        (l) => ({ title: `⏰ ${l.length} việc còn ${soonMin} phút`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-near" }), "near"),
-      ...groupPush(nag, (j) => ({ title: `⚠️ Quá hạn ${mins(Math.floor((now - Date.parse(j.due_at)) / 60000))}: ${j.title}`, body: `Hạn ${when(j.due_at)} · nộp ngay`, url: APP + "#today", tag: "job-" + j.id }),
-        (l) => ({ title: `⚠️ Còn ${l.length} việc quá hạn chưa nộp`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-nag" }), "nag"),
+      ...groupPush(near, (j) => ({ title: `⏰ Còn ${soonMin} phút: ${j.title}`, body: `Hạn ${when(j.due_at)} · nộp ảnh ngay trên tool`, url: appUrl() + "#today", tag: "job-" + j.id }),
+        (l) => ({ title: `⏰ ${l.length} việc còn ${soonMin} phút`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: appUrl() + "#today", tag: "jobs-near" }), "near"),
+      ...groupPush(nag, (j) => ({ title: `⚠️ Quá hạn ${mins(Math.floor((now - Date.parse(j.due_at)) / 60000))}: ${j.title}`, body: `Hạn ${when(j.due_at)} · nộp ngay`, url: appUrl() + "#today", tag: "job-" + j.id }),
+        (l) => ({ title: `⚠️ Còn ${l.length} việc quá hạn chưa nộp`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: appUrl() + "#today", tag: "jobs-nag" }), "nag"),
     );
     try { msgs.push(...(await shiftStartNudges(vn))); } catch (e) { out.nudgeError = String((e as Error).message).slice(0, 120); }
     // D23 việc thông báo (họp, học…): nhắc trước giờ diễn ra 60 và 15 phút — cả người đã bấm Đã nhận
@@ -230,7 +228,7 @@ export async function jobMaintenance(cfg: Record<string, any>) {
       const evSel = "jobs?select=id,staff_id,title,event_at&info=eq.true&event_at=not.is.null&status=neq.missed";
       const ev60: any[] = await rest(`${evSel}&ev60_at=is.null&event_at=gt.${encodeURIComponent(new Date(now + 15 * 60000).toISOString())}&event_at=lte.${encodeURIComponent(new Date(now + 60 * 60000).toISOString())}&limit=300`);
       const ev15: any[] = await rest(`${evSel}&ev15_at=is.null&event_at=gt.${encodeURIComponent(nowIso)}&event_at=lte.${encodeURIComponent(new Date(now + 15 * 60000).toISOString())}&limit=300`);
-      const evMsg = (j: any) => ({ staff_id: j.staff_id, data: { title: `📅 Còn ${Math.max(1, Math.round((Date.parse(j.event_at) - now) / 60000))} phút: ${j.title}`, body: `Diễn ra lúc ${when(j.event_at)} — chuẩn bị tham gia`, url: APP + "#today", tag: "ev-" + j.id, kind: "event", jobs: [Number(j.id)] } as PushData });
+      const evMsg = (j: any) => ({ staff_id: j.staff_id, data: { title: `📅 Còn ${Math.max(1, Math.round((Date.parse(j.event_at) - now) / 60000))} phút: ${j.title}`, body: `Diễn ra lúc ${when(j.event_at)} — chuẩn bị tham gia`, url: appUrl() + "#today", tag: "ev-" + j.id, kind: "event", jobs: [Number(j.id)] } as PushData });
       msgs.push(...ev60.map(evMsg), ...ev15.map(evMsg));
       if (ev60.length) await mark(ev60.map((j) => j.id), "ev60_at");
       if (ev15.length) await mark(ev15.map((j) => j.id), "ev15_at");
@@ -268,7 +266,7 @@ async function top1Auto(cfg: Record<string, any>) {
     const dg = await top1Digest(vn.date);
     if (dg) {
       const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null");
-      await pushMany([...new Set(mgr.map((m) => m.staff_id))].map((sid) => ({ staff_id: sid, data: { title: "🏆 Trợ Lý top 1 · tổng hợp đội", body: dg.short, url: APP + "#top1", tag: "top1-dg-" + vn.date, kind: "manual" } as PushData }))).catch(() => {});
+      await pushMany([...new Set(mgr.map((m) => m.staff_id))].map((sid) => ({ staff_id: sid, data: { title: "🏆 Trợ Lý top 1 · tổng hợp đội", body: dg.short, url: appUrl() + "#top1", tag: "top1-dg-" + vn.date, kind: "manual" } as PushData }))).catch(() => {});
       const chats = (Array.isArray(cfg.ADV_PRIVATE_CHAT_IDS) ? cfg.ADV_PRIVATE_CHAT_IDS : []).map(String).filter(Boolean);
       if (chats.length) await tgPlain(chats, dg.text).catch(() => {});
       return { ...r, digest: true };
@@ -306,7 +304,7 @@ async function shiftStartNudges(vn: { date: string; hm: string }) {
   const jobs: any[] = await rest(`jobs?select=id,staff_id,title,due_at&status=eq.todo&staff_id=in.(${todo.map((x) => encodeURIComponent(x.staff_id)).join(",")})&due_at=gte.${dayStart(vn.date)}&due_at=lt.${dayStart(addDays(vn.date, 1))}&order=due_at&limit=1000`);
   await rest("job_nudges?on_conflict=staff_id,d,kind", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify(todo.map((x) => ({ staff_id: x.staff_id, d: vn.date, kind: "shift" }))) });
   return todo.map((x) => ({ x, l: jobs.filter((j) => j.staff_id === x.staff_id) })).filter(({ l }) => l.length)
-    .map(({ x, l }) => ({ staff_id: x.staff_id, data: { title: `🕑 Vào ca: bạn có ${l.length} việc hôm nay`, body: l.slice(0, 6).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "shift-start", kind: "shift", jobs: l.map((j) => Number(j.id)) } as PushData }));
+    .map(({ x, l }) => ({ staff_id: x.staff_id, data: { title: `🕑 Vào ca: bạn có ${l.length} việc hôm nay`, body: l.slice(0, 6).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: appUrl() + "#today", tag: "shift-start", kind: "shift", jobs: l.map((j) => Number(j.id)) } as PushData }));
 }
 
 // B16: mỗi lượt (5 phút) từ 06:00 đến 22:59 xem thư mục "00 - Nhập doanh thu và thi đua", có ảnh mới thì đọc (mỗi lượt ≤ 3 ảnh trong ~35 giây)
@@ -373,7 +371,7 @@ export async function importShiftFile(file: { id: string; name: string; updated:
   if (conf.length) {   // D12d: xếp ca trùng lịch bận / OFF → báo QL ngay trên điện thoại (Telegram gửi ở tick)
     try {
       const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null");
-      await pushMany(mgr.map((x) => ({ staff_id: x.staff_id, data: { title: `⚠️ Lịch ca trùng lịch bận: ${conf.length} chỗ`, body: conf.slice(0, 4).map((c) => `• ${dm(c.d)} ${short(c.name)}: ${c.kind === "off" ? "OFF" : "bận"} nhưng có ca`).join("\n"), url: APP + "#cv", tag: "shift-conflict" } })));
+      await pushMany(mgr.map((x) => ({ staff_id: x.staff_id, data: { title: `⚠️ Lịch ca trùng lịch bận: ${conf.length} chỗ`, body: conf.slice(0, 4).map((c) => `• ${dm(c.d)} ${short(c.name)}: ${c.kind === "off" ? "OFF" : "bận"} nhưng có ca`).join("\n"), url: appUrl() + "#cv", tag: "shift-conflict" } })));
     } catch { /* không có máy nào bật thông báo */ }
   }
   const out = { file: file.name, n: res?.n ?? rows.length, unmatched: unmatched.length, conflicts: conf.length };
@@ -391,6 +389,6 @@ export function shiftConflictMsg(store: string, file: string, list: any[], slots
     const what = c.kind === "off" ? "đăng ký <b>OFF</b>" : c.kind === "ban" ? `bận <b>Ca ${rng(c.busy)}</b>` : "bận (chưa ghi ca)";
     L.push(`• ${dow(c.d)} ${dm(c.d)} · <b>${esc(short(c.name))}</b>: ${what} nhưng xếp Ca ${rng(c.slots)}${time(c.slots)}${c.kind === "ban" ? ` → trùng Ca ${rng(c.overlap)}` : ""}`);
   }
-  L.push("", `Sửa lại ở tool sắp ca rồi bỏ file mới vào Drive. Xem: ${APP}#cv`);
+  L.push("", `Sửa lại ở tool sắp ca rồi bỏ file mới vào Drive. Xem: ${appUrl()}#cv`);
   return L.join("\n");
 }

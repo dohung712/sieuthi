@@ -3,17 +3,14 @@
 //    gửi thông báo đẩy cho Giám đốc / QL; Telegram: thi đua → AGENT_CHAT_IDS (trống = NOTIFY_CHAT_IDS); nhân sự → chỉ ADV_PRIVATE_CHAT_IDS (riêng tư)
 //  • run  (QL): phân tích lại ngay (kind biz | people)
 //  • ask  (QL): hỏi đáp bằng lời
-import { json, CORS, rest, member, vnParts, gemini } from "../_shared/common.ts";
+import { json, CORS, rest, member, vnParts, gemini, appUrl } from "../_shared/common.ts";
 import { runReport, ask, tgPlain } from "../_shared/advisor.ts";
 import { top1Run } from "../_shared/top1.ts";
 import { statsAsk } from "../_shared/statsai.ts";
 import { pushMany } from "../_shared/webpush.ts";
 import { photoTick, fraudDigest } from "../_shared/photoai.ts";
 import { reviewRun, reviewAuto } from "../_shared/review.ts";
-import { commitTick, commitPushOpen, commitSummary, qlJobs } from "../_shared/commit.ts";
-
-const APP = (Deno.env.get("APP_URL") || "");
-const toMin = (hm: string) => { const m = String(hm || "").match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; };
+import { commitTick, commitPushOpen, commitSummary, qlJobs } from "../_shared/commit.ts";const toMin = (hm: string) => { const m = String(hm || "").match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; };
 async function cfg() { const rows: any[] = await rest("settings?select=key,value"); return Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, any>; }
 async function once(d: string, kind: string) {
   const r: any[] = await rest("job_nudges?on_conflict=staff_id,d,kind&select=kind", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=representation" }, body: JSON.stringify([{ staff_id: "_advisor", d, kind }]) });
@@ -28,9 +25,9 @@ const chats = (v: unknown) => (Array.isArray(v) ? v.map(String).filter(Boolean) 
 async function deliver(kind: "biz" | "people" | "day", text: string, c: Record<string, any>) {
   const title = kind === "biz" ? "📊 Cố vấn thi đua" : kind === "day" ? "📋 Công việc trong ngày" : "💚 Sức khoẻ nhân sự";
   const first = text.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 3).join("\n");
-  await pushMany((await leaders()).map((staff_id) => ({ staff_id, data: { title, body: first.slice(0, 220), url: APP + "#advisor", tag: "adv-" + kind, kind: "advisor" } }))).catch(() => {});
+  await pushMany((await leaders()).map((staff_id) => ({ staff_id, data: { title, body: first.slice(0, 220), url: appUrl() + "#advisor", tag: "adv-" + kind, kind: "advisor" } }))).catch(() => {});
   const to = kind !== "people" ? (chats(c.AGENT_CHAT_IDS).length ? chats(c.AGENT_CHAT_IDS) : chats(c.NOTIFY_CHAT_IDS)) : chats(c.ADV_PRIVATE_CHAT_IDS);
-  if (c.NOTIFY_ENABLED === true || kind === "people") await tgPlain(to, `${title.toUpperCase()} · ${String(c.STORE_NAME || "")}\n\n${text}\n\nChi tiết: ${APP}#advisor`).catch(() => {});
+  if (c.NOTIFY_ENABLED === true || kind === "people") await tgPlain(to, `${title.toUpperCase()} · ${String(c.STORE_NAME || "")}\n\n${text}\n\nChi tiết: ${appUrl()}#advisor`).catch(() => {});
 }
 
 async function cron() {
@@ -91,7 +88,7 @@ Deno.serve(async (req) => {
       const role = m.role === "owner" ? "gd" : m.role === "manager" ? "ql" : "nv";
       const RANK: Record<string, number> = { nv: 1, ql: 2, gd: 3 }, my = RANK[role];
       const mine = (r: string[]) => (r || []).some((x) => (RANK[x] || 99) <= my);
-      const ctx = { vai_tro: g.roles?.[role], huong_dan: (g.cards || []).filter((c: any) => mine(c.roles)), co_gi_moi: (g.news || []).filter((n: any) => mine(n.roles)).slice(0, 8), ...(my >= 2 ? { lich_ql: g.qlday } : {}), link_huong_dan: APP + "#guide" };
+      const ctx = { vai_tro: g.roles?.[role], huong_dan: (g.cards || []).filter((c: any) => mine(c.roles)), co_gi_moi: (g.news || []).filter((n: any) => mine(n.roles)).slice(0, 8), ...(my >= 2 ? { lich_ql: g.qlday } : {}), link_huong_dan: appUrl() + "#guide" };
       const key = (await rest("private_settings?select=value&key=eq.GEMINI_API_KEY"))[0]?.value;
       if (!key) throw new Error("Chưa cài khoá AI.");
       const answer = await gemini(key, {

@@ -1,3 +1,2 @@
 5411
-app
-# lần chạy: trang chính sách + điều khoản cho Google OAuth
+all

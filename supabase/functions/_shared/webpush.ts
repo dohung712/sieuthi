@@ -1,10 +1,8 @@
 // Thông báo đẩy (Web Push) lên điện thoại / máy tính: mã hoá aes128gcm (RFC 8291) + VAPID (RFC 8292), chỉ dùng WebCrypto.
 // Khoá VAPID tự tạo lần đầu, lưu ở private_settings (PUSH_VAPID_JWK); khoá công khai trả cho trình duyệt khi đăng ký.
-import { rest } from "./common.ts";
+import { rest, appUrl, storeCode } from "./common.ts";
 
-const enc = new TextEncoder();
-const APP_URL = (Deno.env.get("APP_URL") || "");
-export const b64u = (b: ArrayBuffer | Uint8Array) => {
+const enc = new TextEncoder();export const b64u = (b: ArrayBuffer | Uint8Array) => {
   const a = b instanceof Uint8Array ? b : new Uint8Array(b);
   let s = ""; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -20,9 +18,9 @@ async function hmac(key: Uint8Array, data: Uint8Array) {
 }
 
 export type Vapid = { jwk: JsonWebKey; publicKey: string };
-let cached: Vapid | null = null;
+const cachedBy = new Map<string, Vapid>();   // ST3: mỗi siêu thị 1 khoá VAPID riêng
 export async function vapidKeys(): Promise<Vapid> {
-  if (cached) return cached;
+  const ck = storeCode(); const hit = cachedBy.get(ck); if (hit) return hit;
   const read = async () => (await rest("private_settings?select=value&key=eq.PUSH_VAPID_JWK"))[0]?.value as string | undefined;
   let v = await read();
   if (!v) {
@@ -34,13 +32,13 @@ export async function vapidKeys(): Promise<Vapid> {
     v = await read();
     if (!v) throw new Error("Không lưu được khoá thông báo.");
   }
-  cached = JSON.parse(v) as Vapid;
-  return cached;
+  const vk = JSON.parse(v) as Vapid; cachedBy.set(ck, vk);
+  return vk;
 }
 
 async function vapidHeader(endpoint: string, keys: Vapid) {
   const head = b64u(enc.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
-  const body = b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: APP_URL })));
+  const body = b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: appUrl() })));
   const key = await crypto.subtle.importKey("jwk", { ...keys.jwk, key_ops: ["sign"] }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(head + "." + body));
   return `vapid t=${head}.${body}.${b64u(sig)}, k=${keys.publicKey}`;
@@ -76,13 +74,13 @@ export async function ackVerify(tok: string) {
   const m = /^(\d{1,15})\.([\w-]{16,40})$/.exec(String(tok || ""));
   return m && (await ackSign(Number(m[1]))) === tok ? Number(m[1]) : 0;
 }
-const ACK_URL = (Deno.env.get("SUPABASE_URL") || "") + "/functions/v1/push";
+const ACK_URL = () => (Deno.env.get("SUPABASE_URL") || "") + "/functions/v1/push?store=" + encodeURIComponent(storeCode());   // ST3: báo đã nhận về đúng siêu thị
 const jobOfTag = (tag?: string) => { const m = /^job-(\d+)$/.exec(tag || ""); return m ? [Number(m[1])] : []; };
 
 // Gửi 1 thông báo tới 1 máy. Trả về mã HTTP của dịch vụ đẩy (201 = đã nhận); 404/410 = máy đã huỷ đăng ký → xoá.
 export async function sendOne(sub: Sub, data: PushData, keys: Vapid) {
   const { kind: _k, jobs: _j, ...wire } = data;
-  const body = await encrypt(sub.p256dh, sub.auth, enc.encode(JSON.stringify({ ...wire, url: data.url || APP_URL })));
+  const body = await encrypt(sub.p256dh, sub.auth, enc.encode(JSON.stringify({ ...wire, url: data.url || appUrl() })));
   const r = await fetch(sub.endpoint, {
     method: "POST", body,
     headers: { Authorization: await vapidHeader(sub.endpoint, keys), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "high" },
@@ -123,7 +121,7 @@ export async function pushMany(list: { staff_id: string; data: PushData }[]) {
   const reached = new Set<string>();
   for (const [i, it] of list.entries()) {
     const my = mine(it.staff_id); if (!my.length) continue;
-    const logId = logs[i]?.id, data = logId && ACK_URL.startsWith("http") ? { ...it.data, ack: { u: ACK_URL, t: await ackSign(logId) } } : it.data;
+    const logId = logs[i]?.id, data = logId && ACK_URL().startsWith("http") ? { ...it.data, ack: { u: ACK_URL(), t: await ackSign(logId) } } : it.data;
     let ok = 0, bad = 0;
     for (const s of my) {
       try { const st = await sendOne(s, data, keys); if (st >= 200 && st < 300) { ok++; reached.add(it.staff_id); } else bad++; } catch { bad++; }

@@ -144,7 +144,7 @@ async function staffProfile(s) {
 
 async function askAi(question) {
   const { data: { session } } = await sb.auth.getSession();
-  const r = await fetch(SUPABASE_URL + "/functions/v1/assistant", { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + (session?.access_token || "") },
+  const r = await fetch(SUPABASE_URL + "/functions/v1/assistant", { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + (session?.access_token || ""), "x-store": "__STORE_CODE__" },
     body: JSON.stringify({ question, history: msgs.slice(-8, -2).map((m) => ({ role: m.role, text: m.text || "" })) }) });
   const j = await r.json().catch(() => ({ status: "error", message: "AI không phản hồi" }));
   if (j.status !== "success") throw new Error(j.message);

@@ -3,13 +3,10 @@
 //  • 8:30 và 8:50: nhắc NV chưa cam kết · 9:00 (COMMIT_DEADLINE_HM): chưa cam kết → "không cam kết" (vẫn cam kết bù được, ghi trễ)
 //  • 11:30 (COMMIT_SUMMARY_HM): tổng hợp cam kết + hành động từng NV → QL qua Telegram (nhóm QL AGENT_CHAT_IDS, chưa có thì Admin) + thông báo đẩy
 //  • Chấm Đạt / Chưa đạt: kỳ sau, khi có ảnh BI thẻ NV mới (số liệu ≥ ngày trước kỳ sau) → % môn ≥ % cam kết = Đạt (chưa cộng / trừ sao)
-import { rest, vnParts, addDays } from "./common.ts";
+import { rest, vnParts, addDays, appUrl } from "./common.ts";
 import { pushMany, type PushData } from "./webpush.ts";
 import { tgAdmins } from "./receipt.ts";
-import { tgPlain } from "./advisor.ts";
-
-const APP = (Deno.env.get("APP_URL") || "");
-const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
+import { tgPlain } from "./advisor.ts";const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
 const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const hmOf = (iso: string) => vnParts(new Date(iso)).hm;
 const norm = (s: string) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -20,7 +17,7 @@ export async function commitPushOpen(roundId: number) {
   const rd = (await rest(`commit_rounds?select=deadline,next_date&id=eq.${roundId}`))[0];
   const by = new Map<string, string[]>(); for (const r of rows) by.set(r.staff_id, [...(by.get(r.staff_id) || []), r.item]);
   if (!by.size) return { staff: 0 };
-  const r = await pushMany([...by.entries()].map(([sid, items]) => ({ staff_id: sid, data: { title: `🎯 Cam kết ${items.length} môn trước ${hmOf(rd.deadline)}`, body: `${items.slice(0, 4).join(", ")}${items.length > 4 ? "…" : ""} — mục tiêu tới ${dm(rd.next_date)}, bấm để cam kết`, url: APP + "#commit", tag: "commit-" + roundId, kind: "manual" } as PushData })));
+  const r = await pushMany([...by.entries()].map(([sid, items]) => ({ staff_id: sid, data: { title: `🎯 Cam kết ${items.length} môn trước ${hmOf(rd.deadline)}`, body: `${items.slice(0, 4).join(", ")}${items.length > 4 ? "…" : ""} — mục tiêu tới ${dm(rd.next_date)}, bấm để cam kết`, url: appUrl() + "#commit", tag: "commit-" + roundId, kind: "manual" } as PushData })));
   return { staff: by.size, pushed: r.staff };
 }
 
@@ -67,7 +64,7 @@ export async function commitTick(cfg: Record<string, any>) {
     if (left > 0 && left <= 32 && (!rd.remind_at || Date.parse(rd.remind_at) < dl - 25 * 60000 && left <= 12)) {
       const p: any[] = await rest(`commitments?select=staff_id&round_id=eq.${rd.id}&status=eq.pending`);
       const ids = [...new Set(p.map((x) => x.staff_id))];
-      if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `⏰ Còn ${Math.round(left)} phút: cam kết môn yếu`, body: `Hạn ${hmOf(rd.deadline)} — bấm để cam kết mục tiêu + hành động`, url: APP + "#commit", tag: "commit-rm-" + rd.id, kind: "nag" } as PushData }))).catch(() => {});
+      if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `⏰ Còn ${Math.round(left)} phút: cam kết môn yếu`, body: `Hạn ${hmOf(rd.deadline)} — bấm để cam kết mục tiêu + hành động`, url: appUrl() + "#commit", tag: "commit-rm-" + rd.id, kind: "nag" } as PushData }))).catch(() => {});
       await rest(`commit_rounds?id=eq.${rd.id}`, { method: "PATCH", body: JSON.stringify({ remind_at: new Date().toISOString() }) });
       out.remind = ids.length;
     }
@@ -75,7 +72,7 @@ export async function commitTick(cfg: Record<string, any>) {
     if (now >= dl && !rd.auto_at) {
       const p: any[] = await rest(`commitments?round_id=eq.${rd.id}&status=eq.pending`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "none" }) });
       const ids = [...new Set(p.map((x) => x.staff_id))];
-      if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: "⚠️ Bạn chưa cam kết môn yếu", body: "Quá hạn — vẫn cam kết bù được (ghi trễ), quản lý đã được báo", url: APP + "#commit", tag: "commit-none-" + rd.id, kind: "over" } as PushData }))).catch(() => {});
+      if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: "⚠️ Bạn chưa cam kết môn yếu", body: "Quá hạn — vẫn cam kết bù được (ghi trễ), quản lý đã được báo", url: appUrl() + "#commit", tag: "commit-none-" + rd.id, kind: "over" } as PushData }))).catch(() => {});
       await rest(`commit_rounds?id=eq.${rd.id}`, { method: "PATCH", body: JSON.stringify({ auto_at: new Date().toISOString() }) });
       out.none = ids.length;
     }
@@ -104,13 +101,13 @@ export async function commitSummary(rd: any, cfg: Record<string, any>, send = tr
       const acts = (r.actions || []).map((a: any) => `${LBL[a.type] || "✍️"}${a.text ? " " + a.text : ""} (hạn ${hmOf(a.due)} ${dm(vnParts(new Date(a.due)).date)})`).join("; ");
       return `${head} → cam kết ${r.target_pct ?? "?"}%${r.qty ? ` · ${r.qty}` : ""}${r.late ? " (trễ)" : ""}\n   ${acts}`;
     }).join("\n");
-  }).join("\n\n") + `\n\nChi tiết: ${APP}#commit`;
+  }).join("\n\n") + `\n\nChi tiết: ${appUrl()}#commit`;
   if (!send) return { text };
   const chats = (Array.isArray(cfg.AGENT_CHAT_IDS) ? cfg.AGENT_CHAT_IDS : []).map(String).filter(Boolean);
   const tg = chats.length ? await tgPlain(chats, text).catch(() => 0) : await tgAdmins(text).catch(() => 0);
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   const ids = [...new Set(mgr.map((m) => m.staff_id))];
-  if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `🎯 Cam kết ${dm(rd.round_date)}: ${done}/${rows.length} môn`, body: `${[...by.keys()].filter((s) => by.get(s)!.every((r) => r.status === "pending" || r.status === "none")).map(nm).join(", ") || "Mọi NV đã cam kết"}`, url: APP + "#commit", tag: "commit-sum-" + rd.id, kind: "manual" } as PushData }))).catch(() => {});
+  if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `🎯 Cam kết ${dm(rd.round_date)}: ${done}/${rows.length} môn`, body: `${[...by.keys()].filter((s) => by.get(s)!.every((r) => r.status === "pending" || r.status === "none")).map(nm).join(", ") || "Mọi NV đã cam kết"}`, url: appUrl() + "#commit", tag: "commit-sum-" + rd.id, kind: "manual" } as PushData }))).catch(() => {});
   return { tg, push: ids.length };
 }
 

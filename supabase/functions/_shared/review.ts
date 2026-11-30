@@ -2,13 +2,10 @@
 // REVIEW_MONTH_TIME 17:00, trước họp 20:00) hoặc khi bấm trên trang 🤖 Trợ lý AI. Số liệu tính sẵn bằng code (điểm thi đua, doanh thu,
 // việc đúng hạn / trễ / bỏ lỡ, bất thường) → AI viết bản tổng kết + nội dung họp. Lưu advisor_reports (kind week / month),
 // gửi Admin (Telegram, bản đầy đủ) + QL (thông báo đẩy → trang 🤖 Trợ lý AI).
-import { rest, rpc, vnParts, addDays, gemini } from "./common.ts";
+import { rest, rpc, vnParts, addDays, gemini, appUrl } from "./common.ts";
 import { aiKey } from "./advisor.ts";
 import { pushMany, type PushData } from "./webpush.ts";
-import { tgAdmins } from "./receipt.ts";
-
-const APP = (Deno.env.get("APP_URL") || "");
-const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
+import { tgAdmins } from "./receipt.ts";const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
 const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const r1 = (x: unknown) => (x === null || x === undefined || Number.isNaN(Number(x)) ? null : Math.round(Number(x) * 10) / 10);
 const dayStart = (d: string) => encodeURIComponent(`${d}T00:00:00+07:00`);
@@ -82,7 +79,7 @@ async function deliver(kind: "week" | "month", r: { text: string; from: string; 
   const tg = await tgAdmins(r.text).catch(() => 0);
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   const ids = [...new Set(mgr.map((m) => m.staff_id))];
-  if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `📊 Đã có tổng kết ${kind === "week" ? "tuần" : "tháng"} ${dmy(r.from)} – ${dmy(r.to)}`, body: "Bấm để xem bản tổng kết + nội dung họp", url: APP + "#ai", tag: `review-${kind}-${r.from}`, kind: "manual" } as PushData }))).catch(() => {});
+  if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `📊 Đã có tổng kết ${kind === "week" ? "tuần" : "tháng"} ${dmy(r.from)} – ${dmy(r.to)}`, body: "Bấm để xem bản tổng kết + nội dung họp", url: appUrl() + "#ai", tag: `review-${kind}-${r.from}`, kind: "manual" } as PushData }))).catch(() => {});
   return { tg, push: ids.length };
 }
 

@@ -1,3 +1,4 @@
+import { appUrl } from "../_shared/common.ts";
 // Edge Function "notify": gửi tóm tắt ngày / tuần qua Telegram.
 //  - mode "tick": lịch pg_cron gọi 5 phút/lần (xác thực bằng x-cron-secret), tự gửi khi tới giờ
 //  - mode "preview" | "send" | "test" | "detect": gọi từ giao diện (xác thực bằng phiên đăng nhập)
@@ -6,9 +7,7 @@ import { revenueMsg, scoreMsg, tiktokMsg, cleanMsg, cleanRemindMsg, cumMsg, busy
 import { jobDayMsg, jobWeekMsg, jobDueMsg, loadJobs, loadPush, weekRange, jobMaintenance, shiftConflictMsg } from "./jobs.ts";
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
-const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const APP_URL = (Deno.env.get("APP_URL") || "");
-const CORS = {
+const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-cron-secret",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -54,7 +53,7 @@ async function buildCtx(from: string, to: string, cfg: Record<string, any>): Pro
     rest("change_requests?select=id&status=eq.pending"),
   ]);
   return {
-    storeName: String(cfg.STORE_NAME || ""), appUrl: APP_URL, penaltyStreak: Number(cfg.STREAK_PENALTY_STAR ?? 5),
+    storeName: String(cfg.STORE_NAME || ""), appUrl: appUrl(), penaltyStreak: Number(cfg.STREAK_PENALTY_STAR ?? 5),
     staff, rows, streaks, contest, pendingProposals: props.length, pendingChanges: changes.length,
   };
 }
@@ -122,7 +121,7 @@ async function compose(kind: string, date: string, cfg: Record<string, any>, opt
     ]);
     const days = Math.round((Date.parse(date) - Date.parse(from)) / 864e5) + 1;
     if (!inRange.length && !late.length && days < 7) return { text: null, period: `${from}..${date}` };   // gửi dày (hằng ngày) mà không có khoản nào → bỏ qua
-    return { text: fundMsg(store, from, date, [...late, ...inRange], new Set(late.map((t: any) => t.id)), sum, APP_URL), period: `${from}..${date}` };
+    return { text: fundMsg(store, from, date, [...late, ...inRange], new Set(late.map((t: any) => t.id)), sum, appUrl()), period: `${from}..${date}` };
   }
   const staff: any[] = await rest("staff?select=id,name&hidden=eq.false&order=sort,id");
   const names = new Map(staff.map((x) => [x.id, x.name]));
@@ -142,7 +141,7 @@ async function compose(kind: string, date: string, cfg: Record<string, any>, opt
     const need = open.filter((x) => x.needs_decision).length;
     const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     return { text: [`📥 <b>TRỢ LÝ VẬN HÀNH (gửi thử)</b> · ${esc(store)}`, "", need ? `Cần duyệt: <b>${need}</b> · tổng ${open.length} mục` : `✅ Không có mục nào cần duyệt (${open.length} mục cần biết)`, "",
-      ...open.slice(0, 20).map((x) => `${x.urgent ? "❗" : "•"} ${esc(x.title)}${x.detail ? " — " + esc(String(x.detail).slice(0, 120)) : ""}`), "", `Duyệt nhanh: ${APP_URL}#duyet`].join("\n"), period: date };
+      ...open.slice(0, 20).map((x) => `${x.urgent ? "❗" : "•"} ${esc(x.title)}${x.detail ? " — " + esc(String(x.detail).slice(0, 120)) : ""}`), "", `Duyệt nhanh: ${appUrl()}#duyet`].join("\n"), period: date };
   }
   if (kind === "jobweek") { const w = weekRange(date), j = await loadJobs(w.from, w.to); return { text: jobWeekMsg(store, w.from, w.to, j.jobs, j.types, names), period: isoWeek(date) }; }
   if (kind === "revenue") {
@@ -215,7 +214,7 @@ async function flyerText(date: string, store: string, hm: string | null, out?: {
     rest(`flyer_campaigns?select=id,name&id=in.(${cids})`),
     rest("staff?select=id,name"),
   ]);
-  return flyerMsg(store, date, tasks, assigns, new Map(staff.map((x: any) => [x.id, x.name])), new Map(camps.map((c: any) => [c.id, c.name])), APP_URL, pre);
+  return flyerMsg(store, date, tasks, assigns, new Map(staff.map((x: any) => [x.id, x.name])), new Map(camps.map((c: any) => [c.id, c.name])), appUrl(), pre);
 }
 // Đợt mới: auto = đợt chưa báo (announced_at trống); gửi thử = đợt tạo gần nhất
 async function flyerNewText(store: string, auto: boolean, out?: { ids: number[] }) {
@@ -227,7 +226,7 @@ async function flyerNewText(store: string, auto: boolean, out?: { ids: number[] 
   for (const c of camps.reverse()) {
     const tasks: any[] = await rest(`flyer_tasks?select=id,route_name,map_url,qty,due_date,due_hm&campaign_id=eq.${c.id}&order=due_date,id`);
     const assigns: any[] = tasks.length ? await rest(`flyer_assign?select=task_id,staff_id,qty&task_id=in.(${tasks.map((t) => t.id).join(",")})`) : [];
-    const m = flyerNewMsg(store, c, tasks, assigns, names, APP_URL); if (m) parts.push(m);
+    const m = flyerNewMsg(store, c, tasks, assigns, names, appUrl()); if (m) parts.push(m);
   }
   return parts.join("\n\n") || null;
 }

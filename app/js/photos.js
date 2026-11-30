@@ -1,5 +1,7 @@
 // Ảnh báo cáo: nén trên máy trước khi tải lên, lấy link xem cho ảnh mới (Supabase), ảnh bản PRO (cf_…) và ảnh Google Drive bản cũ
-import { sb } from "./store.js";
+import { sb, DB_SCHEMA } from "./store.js";
+// Siêu thị khác siêu thị mặc định: ảnh nằm trong thư mục riêng st_<mã>/ (quyền xem / tải chỉ cho thành viên siêu thị đó)
+const ROOT = DB_SCHEMA === "public" ? "" : DB_SCHEMA + "/";
 
 // Giải mã ảnh: ưu tiên createImageBitmap (đúng chiều ảnh, ít tốn RAM), dự phòng thẻ <img>
 async function decode(file) {
@@ -28,7 +30,7 @@ export async function uploadAll(folder, files) {
   const out = [];
   for (const [i, f] of files.entries()) {
     const blob = await compress(f);
-    const path = `${folder}/${Date.now()}_${i + 1}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const path = `${ROOT}${folder}/${Date.now()}_${i + 1}_${Math.random().toString(36).slice(2, 8)}.jpg`;
     const { error } = await sb.storage.from("thidua-v2").upload(path, blob, { contentType: "image/jpeg", upsert: false });
     if (error) throw new Error("Không tải được ảnh " + (i + 1) + ": " + error.message);
     out.push("v2:" + path);

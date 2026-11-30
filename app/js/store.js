@@ -4,7 +4,11 @@ import { applyMe, filterStaff } from "./viewas.js";
 
 export const SUPABASE_URL = "__SUPABASE_URL__";
 export const SUPABASE_KEY = "__SUPABASE_KEY__";
+// ST3: nhiều siêu thị trên 1 máy chủ — mỗi siêu thị 1 schema (siêu thị mặc định = public); mã siêu thị gửi kèm mọi lệnh gọi máy chủ
+export const DB_SCHEMA = "__DB_SCHEMA__", STORE_CODE = "__STORE_CODE__";
+export const FN_HEADERS = { "x-store": STORE_CODE };
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  db: { schema: DB_SCHEMA },
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "thidua-v2-auth" },
   realtime: { params: { eventsPerSecond: 5 } },
 });
@@ -119,7 +123,7 @@ export function startRealtime() {
   const timers = {};
   channel = sb.channel("thidua-v2");
   for (const table of Object.keys(refresh)) {
-    channel.on("postgres_changes", { event: "*", schema: "public", table }, () => {
+    channel.on("postgres_changes", { event: "*", schema: DB_SCHEMA, table }, () => {
       clearTimeout(timers[table]); timers[table] = setTimeout(() => Promise.resolve().then(refresh[table]).catch(console.error), 400);
     });
   }
@@ -133,7 +137,7 @@ export async function callFn(name, body) {
   const { data: { session } } = await sb.auth.getSession();
   const r = await fetch(SUPABASE_URL + "/functions/v1/" + name, {
     method: "POST",
-    headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + (session?.access_token || "") },
+    headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + (session?.access_token || ""), ...FN_HEADERS },
     body: JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({ status: "error", message: "Máy chủ không phản hồi (" + r.status + ")" }));
