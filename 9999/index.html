@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi" data-theme="mwg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d56a6">
+<title>Thi Đua & BXH</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Thi Đua 9999">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=41">
+<!-- D29 giao diện mới (chủ quản duyệt 29/11/2026: mẫu 1 Xanh MWG) -->
+<link rel="stylesheet" href="css/moi.css?v=7">
+</head>
+<body>
+<div id="boot" class="boot"><div class="spinner"></div><p>Đang tải…</p></div>
+
+<!-- Đăng nhập -->
+<section id="login" class="login" hidden>
+  <div class="login-card">
+    <div class="brand"><span class="logo">⚡</span><div><b>Thi Đua & BXH</b><small id="loginStore">Siêu thị thử (demo)</small></div></div>
+    <form id="fPass">
+      <label>Email hoặc Mã nhân viên<input id="lEmail" autocomplete="username" required placeholder="Mã nhân viên hoặc email"></label>
+      <label>Mật khẩu<input type="password" id="lPass" autocomplete="current-password" required></label>
+      <button class="btn primary block" type="submit">Đăng nhập</button>
+    </form>
+    <details class="alt">
+      <summary>Quản lý: quên mật khẩu / đăng nhập bằng email</summary>
+      <p class="muted">Bấm gửi, mở email, <b>copy đường link</b> trong email (hoặc mã 6 số) rồi dán vào ô bên dưới.</p>
+      <div class="row"><button class="btn" id="btnOtp" type="button">Gửi email đăng nhập</button></div>
+      <label>Dán link hoặc mã trong email<input id="lLink" placeholder="https://… hoặc 123456"></label>
+      <button class="btn block" id="btnVerify" type="button">Xác nhận</button>
+    </details>
+    <p class="msg" id="loginMsg"></p>
+    <p class="tiny muted" style="margin:0">Nhân viên: đăng nhập bằng <b>mã NV</b> và mật khẩu quản lý cấp. Quên mật khẩu → nhờ quản lý đặt lại.</p>
+  </div>
+</section>
+
+<!-- Ứng dụng -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand"><span class="logo">⚡</span><div><b>Thi Đua & BXH</b><small id="storeName"></small></div></div>
+    <nav id="nav" class="nav"></nav>
+    <div class="me">
+      <span class="live" id="live" title="Đồng bộ thời gian thực"><i></i><em>Trực tuyến</em></span>
+      <button class="btn ghost small" id="btnMe" type="button"></button>
+    </div>
+  </header>
+  <div id="remind" class="remind"></div>
+  <main id="view" class="view"></main>
+  <nav id="tabbar" class="tabbar"></nav>
+</div>
+
+<div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><div id="modalBody"></div></div></div>
+<div id="toast" class="toast"></div>
+
+<script type="module" src="js/app.js?v=61"></script>
+<script type="module" src="js/moi.js?v=5"></script>
+</body>
+</html>
