@@ -1,6 +1,6 @@
 // ST 🛠️ Quản trị hệ thống (chỉ tài khoản is_super — người cài & cập nhật cho các siêu thị):
 //   • Đặt Admin của siêu thị (super_set_admin) · • Bật / tắt chức năng cho siêu thị này (FEATURES.off — Admin siêu thị không tự bật được)
-//   • Phiên bản đang chạy (19a8afb934517c9ea948b398fdedc3c277d4e85c) — cập nhật bằng GitHub Actions "Cài / cập nhật siêu thị", chọn đúng siêu thị
+//   • Phiên bản đang chạy (c4fe8dec990c23a7a6902e9e6f6ecac90857718b) — cập nhật bằng GitHub Actions "Cài / cập nhật siêu thị", chọn đúng siêu thị
 import { $, esc, toast } from "../ui.js";
 import { sb, S, rpc, setting, loadSettings, errMsg } from "../store.js";
 
@@ -15,7 +15,7 @@ export async function render(view) {
   if (!S.realMe?.is_super && !S.me?.is_super) { view.innerHTML = `<div class="empty">Chỉ quản trị hệ thống.</div>`; return; }
   const off = new Set(setting("FEATURES", {})?.off || []);
   const { data: admins } = await sb.from("memberships").select("email").eq("is_admin", true).eq("active", true);
-  view.innerHTML = `<div class="page-h"><div><h1>🛠️ Quản trị hệ thống</h1><p>${esc(setting("STORE_NAME", "Siêu thị thử (demo)"))} · mã 9999 · bản <code>${esc("19a8afb934517c9ea948b398fdedc3c277d4e85c".slice(0, 7))}</code></p></div></div>
+  view.innerHTML = `<div class="page-h"><div><h1>🛠️ Quản trị hệ thống</h1><p>${esc(setting("STORE_NAME", "Siêu thị thử (demo)"))} · mã 9999 · bản <code>${esc("c4fe8dec990c23a7a6902e9e6f6ecac90857718b".slice(0, 7))}</code></p></div></div>
     <div class="card" style="margin-bottom:12px"><div class="card-h"><h3>👑 Admin của siêu thị</h3></div>
       <p class="small">Đang là Admin: <b>${esc((admins || []).map((a) => a.email).join(", ") || "chưa có")}</b></p>
       <p class="small muted">Admin siêu thị: cài link riêng (Sheet, Drive, Telegram, khoá AI), tạo tài khoản QL / NV, quản lý dữ liệu siêu thị mình. Mỗi siêu thị đúng 1 Admin.</p>
