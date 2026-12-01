@@ -91,7 +91,7 @@ jobs:
       - name: Triển khai máy chủ (Edge Functions)
         if: needs.plan.outputs.parts != 'app'
         run: |
-          supabase secrets set --project-ref "$PROJECT_REF" --yes DEFAULT_STORE="$(node -p "require('./deploy/host.json').default_store")"
+          supabase secrets set --project-ref "$PROJECT_REF" --yes DEFAULT_STORE="$(node -p "require('./deploy/host.json').default_store")" GOOGLE_CLIENT_ID="$(node -p "require('./deploy/host.json').google_client_id")" GOOGLE_CLIENT_SECRET="$GOOGLE_CLIENT_SECRET"
           supabase functions deploy --project-ref "$PROJECT_REF" --no-verify-jwt --yes
       - name: Kiểm tra (chỉ in số lượng)
         if: needs.plan.outputs.parts != 'app'

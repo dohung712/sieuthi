@@ -268,6 +268,9 @@ enableAutoSort();
 initHelp();
 (async () => {
   const back = new URLSearchParams(location.hash.slice(1) + "&" + location.search.slice(1));   // quay về từ Google
+  // ST5: quay về sau khi nối Google Drive (?google=ok | lý do lỗi)
+  const gd = new URLSearchParams(location.search).get("google");
+  if (gd) { history.replaceState(null, "", location.pathname + location.hash); setTimeout(() => toast(gd === "ok" ? "✅ Đã nối Google Drive — xem ở Quản lý → Cài đặt" : gd === "huy" ? "Đã huỷ nối Google Drive" : "❌ Chưa nối được Google Drive: " + gd, 7000), 1200); }
   const { data: { session } } = await sb.auth.getSession();
   if (/access_token|error_description|[?&]code=/.test(location.hash + location.search)) history.replaceState(null, "", location.pathname);
   if (session) enterApp();

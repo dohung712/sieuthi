@@ -8,21 +8,15 @@
 //  • xepca_rules:  D17c rule xếp ca bằng chữ → AI → bản xem trước cấu hình (chưa lưu)                  (quản lý)
 import { json, CORS, rest, member, gemini, vnParts } from "../_shared/common.ts";
 import { SCHEMA, systemPrompt, toFields } from "./prompt.ts";
-import { driveVersion } from "../_shared/drive.ts";
+import { driveVersion, driveReady, drive } from "../_shared/drive.ts";
 import { rtSync } from "../_shared/rtask.ts";
 import { xepcaRules } from "./xepca-rules.ts";
 
 const secret = async (k: string) => (await rest("private_settings?select=value&key=eq." + k))[0]?.value as string | undefined;
 const setting = async (k: string) => (await rest("settings?select=value&key=eq." + k))[0]?.value;
 
-async function drive(payload: Record<string, unknown>) {
-  const [url, sec] = await Promise.all([secret("DRIVE_UPLOAD_URL"), secret("DRIVE_UPLOAD_SECRET")]);
-  if (!url || !sec) throw new Error("Chưa nối Google Drive (thiếu địa chỉ Apps Script).");
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...payload, secret: sec }), redirect: "follow" });
-  const t = await r.text(); let j: any; try { j = JSON.parse(t); } catch { throw new Error("Drive trả lời không hợp lệ (HTTP " + r.status + ")"); }
-  if (!j.ok) throw new Error("Drive lỗi: " + (j.error || "không rõ"));
-  return j;
-}
+// ST5: drive() dùng chung (_shared/drive.ts) — nối Gmail (OAuth) hoặc Apps Script cũ
+
 const OLD_SCRIPT = "Apps Script trên Google Drive còn bản cũ: chủ quản cập nhật bản 2 (supabase/apps-script/drive-upload.gs) rồi thử lại.";
 const cleanName = (s: string) => s.replace(/[\\/:*?"<>|#\n\r\t]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -112,7 +106,7 @@ Deno.serve(async (req) => {
       const staff = await rest("staff?select=id,name&hidden=eq.false");
       return json({ status: "success", ...(await xepcaRules(key, text, cfg, staff, Array.isArray(slots) ? slots : [])) });
     }
-    if (body.mode === "status") return json({ status: "success", drive: !!(await secret("DRIVE_UPLOAD_URL")), ai: !!(await secret("GEMINI_API_KEY")) });
+    if (body.mode === "status") return json({ status: "success", drive: await driveReady(), ai: !!(await secret("GEMINI_API_KEY")) });
     // D13 việc lặp lại: lưu link trang tính (QL dán link) · đọc trang tính + giao việc hôm nay ngay
     if (body.mode === "rt_link") {
       const id = String(body.sheet || "").match(/[-\w]{25,}/)?.[0];
