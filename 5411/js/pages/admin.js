@@ -528,7 +528,14 @@ async function settings(body) {
     ${isAdmin() ? `<div class="card" style="margin-bottom:14px" id="hideCard"><div class="card-h"><h2>🙈 Ẩn trang / chức năng</h2><button class="btn small primary" id="hdOpen" type="button">🙈 Bật chế độ ẩn</button></div>
       <p class="small muted">Chỉ Admin. Bấm nút 🙈 trên đầu trang (hoặc nút bên) → mọi menu, tab, mục hiện biểu tượng 👁️ / ◐ / 🙈; bấm vào để chọn bộ phận NV nào được thấy (tự lưu). Có ô tìm theo tên và danh sách đang ẩn. Admin và Quản lý luôn thấy đủ chức năng.</p>
       <p class="small">Đang ẩn: <b>${Object.keys(setting("HIDE2", {}) || {}).length}</b> mục${Object.values(setting("HIDE2", {}) || {}).length ? " — " + Object.values(setting("HIDE2", {})).slice(0, 6).map((e) => esc(e.label || "")).join(", ") : ""}</p></div>` : ""}
-    ${S.me?.role === "owner" ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>📁 Nối Google Drive (bắt buộc để NV nộp ảnh)</h2><span class="pill ${aiStatus.DRIVE ? "ok" : "warn"}">${aiStatus.DRIVE ? "Đã nối" : "Chưa nối"}</span></div>
+    ${S.me?.role === "owner" ? `<div class="card" style="margin-bottom:14px" id="gdCard"><div class="card-h"><h2>📁 Google Drive (bắt buộc để NV nộp ảnh, đọc lịch ca, việc lặp lại)</h2><span class="pill ${aiStatus.GOOGLE ? "ok" : aiStatus.DRIVE ? "warn" : "warn"}">${aiStatus.GOOGLE ? "Đã nối Gmail" : aiStatus.DRIVE ? "Đang dùng Apps Script" : "Chưa nối"}</span></div>
+      <p class="small">Bấm nút dưới → chọn <b>Gmail của siêu thị</b> → <b>tick hết các ô quyền</b> → Tiếp tục. Tool tự tạo thư mục "Tool siêu thị" trên Drive của Gmail đó.
+        Google báo <i>"ứng dụng chưa được xác minh"</i> → bấm <b>Nâng cao → Đi tới Tool sieu thi</b>.</p>
+      <p class="small" id="gdInfo">${aiStatus.GOOGLE ? "Đang kiểm tra…" : ""}</p>
+      <div class="row"><button class="btn primary" id="gdGo" type="button">🔗 ${aiStatus.GOOGLE ? "Nối lại / đổi Gmail" : "Nối Google Drive bằng Gmail"}</button>
+        ${aiStatus.GOOGLE ? `<button class="btn small" id="gdTest" type="button">🧪 Kiểm tra</button><button class="btn small ghost danger" id="gdOff" type="button">Ngắt</button>` : ""}<span class="small" id="gdMsg" style="white-space:pre-line"></span></div>
+      <p class="tiny muted">Trang tính việc lặp lại / file ca nằm ở Drive khác: chia sẻ quyền <b>Chỉnh sửa</b> cho Gmail vừa nối là tool đọc được.</p>
+      <details class="alt" style="margin-top:8px"><summary class="small">Cách cũ: Apps Script (không cần nếu đã nối Gmail)</summary>
       <ol class="small" style="margin:0 0 8px 18px">
         <li>Bằng Gmail của siêu thị: tạo 1 thư mục trên Google Drive (vd "Tool siêu thị"), mở thư mục → copy <b>ID</b> trên thanh địa chỉ (phần sau <code>/folders/</code>).</li>
         <li>Mở <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Dự án mới</a>, xoá hết chữ, dán toàn bộ nội dung <a href="https://raw.githubusercontent.com/dohung712/sieuthi/main/supabase/apps-script/drive-upload.gs" target="_blank" rel="noopener">file này</a>, bấm Lưu.</li>
@@ -539,7 +546,7 @@ async function settings(body) {
         <label>Mã bí mật (SECRET) — phải GIỐNG HỆT Script property SECRET<input id="drSec" value="${esc(drSecret())}" autocomplete="off"></label></div>
       <p class="tiny muted" style="margin:2px 0 6px">${aiStatus.DRIVE ? "Đã lưu nối Drive. Báo <b>sai mã bí mật</b> → copy mã trong ô trên dán vào Script property <b>SECRET</b> (đúng tên, không thêm dấu cách / ngoặc kép) rồi bấm 💾 Lưu nối Drive (để trống ô URL nếu không đổi) → 🧪 Kiểm tra." : "Mã này giữ nguyên tới khi lưu — copy sang Apps Script trước khi bấm Lưu."}</p>
       <div class="row"><button class="btn small" id="drCopy" type="button">📋 Copy mã bí mật</button><button class="btn primary" id="drSave" type="button">💾 Lưu nối Drive</button><button class="btn small" id="drTest" type="button">🧪 Kiểm tra kết nối</button><span class="small" id="drMsg"></span></div>
-      <p class="tiny muted">Tool tự tạo các thư mục con (ảnh việc, lịch ca, BI…) trong thư mục gốc.</p></div>` : ""}
+      <p class="tiny muted">Tool tự tạo các thư mục con (ảnh việc, lịch ca, BI…) trong thư mục gốc.</p></details></div>` : ""}
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🤖 Trợ lý AI (tuỳ chọn)</h2><span class="pill ${aiStatus.GEMINI_API_KEY ? "ok" : "mute"}">${aiStatus.GEMINI_API_KEY ? "Đã bật" : "Chưa bật"}</span></div>
       <p class="small muted">Trợ lý luôn trả lời được các câu thống kê thường gặp. Muốn hỏi tự do (AI), lấy khoá miễn phí tại <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a> rồi dán vào đây. Khoá chỉ lưu ở máy chủ.</p>
       <div class="row"><input id="aiKey" type="password" class="grow" style="width:auto" placeholder="${aiStatus.GEMINI_API_KEY ? "•••••• (đã lưu — dán khoá mới để thay)" : "AIza…"}" autocomplete="off"><button class="btn" id="aiSave" type="button">Lưu khoá</button>${aiStatus.GEMINI_API_KEY ? `<button class="btn ghost danger" id="aiDel" type="button">Gỡ</button>` : ""}</div></div>
@@ -561,6 +568,11 @@ async function settings(body) {
     try { await save([["HIDE", v]]); toast("Đã lưu cài đặt ẩn"); } catch (x) { err(x); }
   };
   $("#aiSave").onclick = async () => { const k = $("#aiKey").value.trim(); if (k.length < 20) return toast("Khoá chưa đúng"); try { await rpc("set_private_setting", { p_key: "GEMINI_API_KEY", p_value: k }); toast("Đã lưu khoá AI"); settings(body); } catch (x) { err(x); } };
+  // ST5 Nối Google Drive bằng Gmail (OAuth)
+  $("#gdGo")?.addEventListener("click", async () => { try { const r = await callFn("google", { action: "start" }); location.href = r.url; } catch (x) { err(x); } });
+  $("#gdTest")?.addEventListener("click", async () => { const m = $("#gdMsg"); m.textContent = "Đang kiểm tra…"; try { m.textContent = (await callFn("google", { action: "test" })).message; } catch (x) { m.textContent = "❌ " + errMsg(x); } });
+  $("#gdOff")?.addEventListener("click", async () => { if (!(await confirmBox("Ngắt Google Drive?", "NV sẽ không nộp ảnh được tới khi nối lại. Thư mục và file trên Drive giữ nguyên."))) return; try { toast((await callFn("google", { action: "disconnect" })).message); settings(body); } catch (x) { err(x); } });
+  if (aiStatus.GOOGLE && $("#gdInfo")) callFn("google", { action: "status" }).then((s) => { $("#gdInfo").innerHTML = `Gmail: <b>${esc(s.email || "?")}</b>${s.folder ? ` · <a href="${esc(s.folder)}" target="_blank" rel="noopener">📂 Mở thư mục tool</a>` : ""}`; }).catch(() => { $("#gdInfo").textContent = ""; });
   $("#drCopy")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText($("#drSec").value.trim()); toast("Đã copy mã bí mật — dán vào Script property SECRET"); } catch { $("#drSec").select(); toast("Bôi đen sẵn — bấm Ctrl+C / giữ để copy"); } });
   $("#drTest")?.addEventListener("click", async () => {
     const m = $("#drMsg"); m.textContent = "Đang kiểm tra…";
